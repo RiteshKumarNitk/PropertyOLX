@@ -49,7 +49,7 @@ export async function stats() {
   since.setUTCDate(1);
   since.setUTCHours(0,0,0,0);
   since.setUTCMonth(since.getUTCMonth()-5);
-  const [users,properties,enquiries,activity,monthly] = await db.$transaction([
+  const [users,properties,enquiries,activity,monthly] = await Promise.all([
     db.user.count(),
     db.$queryRaw<Array<{status:string;total:number}>>`SELECT "status"::text AS status, count(*)::int AS total
       FROM "Property" WHERE "deletedAt" IS NULL GROUP BY "status"`,

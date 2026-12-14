@@ -8,6 +8,12 @@ import 'market.dart';
 import 'wizard.dart';
 
 const navy = Color(0xff153d60);
+const ink = Color(0xff16222e);
+const muted = Color(0xff5f6d7a);
+const line = Color(0xffe2e7ed);
+const wash = Color(0xfff5f7f9);
+const accent = Color(0xffe8a317);
+const demoTone = Color(0xff6b4fa0);
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (pushEnabled) {
@@ -94,6 +100,10 @@ final router = GoRouter(
       builder: (context, state) => const RequireAccount(child: Settings()),
     ),
     GoRoute(
+      path: '/compare',
+      builder: (context, state) => const CompareScreen(),
+    ),
+    GoRoute(
       path: '/info/:key',
       builder: (context, state) => Info(item: state.pathParameters['key']!),
     ),
@@ -108,19 +118,77 @@ class Nivara extends StatelessWidget {
     title: 'Nivara',
     debugShowCheckedModeBanner: false,
     routerConfig: router,
+    scaffoldMessengerKey: messengerKey,
     theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: navy),
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: navy,
+        primary: navy,
+        surface: Colors.white,
+      ),
       useMaterial3: true,
       scaffoldBackgroundColor: Colors.white,
-      inputDecorationTheme: const InputDecorationTheme(
-        border: OutlineInputBorder(),
+      dividerColor: line,
+      appBarTheme: const AppBarTheme(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.white,
+        foregroundColor: ink,
+        elevation: 0,
+        scrolledUnderElevation: 0.5,
+        titleTextStyle: TextStyle(
+          color: ink,
+          fontSize: 17,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(6),
+          borderSide: const BorderSide(color: Color(0xffcfd8e1)),
+        ),
         isDense: true,
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: navy,
+          minimumSize: const Size(0, 44),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+          textStyle: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: navy,
+          minimumSize: const Size(0, 44),
+          side: const BorderSide(color: Color(0xffcfd8e1)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+          textStyle: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        side: const BorderSide(color: Color(0xffcfd8e1)),
+        labelStyle: const TextStyle(fontSize: 13, color: ink),
+        backgroundColor: Colors.white,
+        selectedColor: const Color(0xffdbe7f1),
+        checkmarkColor: navy,
       ),
       cardTheme: CardThemeData(
         elevation: 0,
+        margin: const EdgeInsets.symmetric(vertical: 6),
+        color: Colors.white,
+        surfaceTintColor: Colors.white,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: const BorderSide(color: Color(0xffe1e8e5)),
+          borderRadius: BorderRadius.circular(8),
+          side: const BorderSide(color: line),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: Colors.white,
+        indicatorColor: const Color(0xffdbe7f1),
+        height: 64,
+        labelTextStyle: WidgetStateProperty.all(
+          const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
         ),
       ),
     ),
@@ -138,31 +206,34 @@ class _SplashState extends ConsumerState<Splash> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (configurationProblem != null) return;
       final seen = await ref.read(apiProvider).storage.read(key: 'onboarded');
       if (mounted) context.go(seen == 'true' ? '/' : '/onboarding');
     });
   }
 
   @override
-  Widget build(BuildContext context) => const Scaffold(
-    body: Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.apartment, size: 52, color: navy),
-          Text(
-            'nivara.',
-            style: TextStyle(
-              fontSize: 38,
-              color: navy,
-              fontWeight: FontWeight.bold,
-            ),
+  Widget build(BuildContext context) {
+    final problem = configurationProblem;
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 18,
+            children: [
+              const Brand(size: 34),
+              if (problem == null)
+                const CircularProgressIndicator()
+              else
+                Text(problem, textAlign: TextAlign.center),
+            ],
           ),
-          CircularProgressIndicator(),
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class Onboarding extends ConsumerWidget {
@@ -176,16 +247,17 @@ class Onboarding extends ConsumerWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(Icons.apartment, size: 60, color: navy),
-            const SizedBox(height: 18),
+            const Brand(size: 30),
+            const SizedBox(height: 22),
             Text(
-              'Find your kind of home.',
-              style: Theme.of(context).textTheme.displaySmall,
+              'Find a home you’ll love in Jaipur.',
+              style: Theme.of(context).textTheme.headlineMedium
+                  ?.copyWith(color: ink, fontWeight: FontWeight.w700),
             ),
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 18),
               child: Text(
-                'Discover homes and workspaces, save your shortlist and contact advertisers directly.',
+                'Search verified listings, compare your shortlist side by side and contact owners and brokers directly.',
               ),
             ),
             FilledButton(
@@ -205,22 +277,54 @@ class Onboarding extends ConsumerWidget {
   );
 }
 
-class Navigation extends StatelessWidget {
+/// The Nivara wordmark, matching the website header.
+class Brand extends StatelessWidget {
+  const Brand({super.key, this.size = 24});
+  final double size;
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: size * 1.2,
+        height: size * 1.2,
+        decoration: BoxDecoration(
+          color: navy,
+          borderRadius: BorderRadius.circular(size * .28),
+        ),
+        child: Icon(Icons.apartment, color: Colors.white, size: size * .78),
+      ),
+      SizedBox(width: size * .3),
+      Text.rich(
+        TextSpan(
+          text: 'nivara',
+          children: const [
+            TextSpan(
+              text: '.',
+              style: TextStyle(color: accent),
+            ),
+          ],
+        ),
+        style: TextStyle(
+          fontSize: size,
+          fontWeight: FontWeight.w800,
+          color: navy,
+          letterSpacing: -size * .05,
+        ),
+      ),
+    ],
+  );
+}
+
+class Navigation extends ConsumerWidget {
   const Navigation({super.key, required this.path, required this.child});
   final String path;
   final Widget child;
   static const paths = ['/', '/explore', '/post', '/saved', '/profile'];
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
     appBar: AppBar(
-      title: const Text(
-        'nivara.',
-        style: TextStyle(
-          fontSize: 28,
-          fontWeight: FontWeight.bold,
-          color: navy,
-        ),
-      ),
+      title: const Brand(size: 21),
       actions: [
         IconButton(
           onPressed: () => context.push('/notifications'),
@@ -230,26 +334,39 @@ class Navigation extends StatelessWidget {
       ],
     ),
     body: child,
-    bottomNavigationBar: NavigationBar(
-      selectedIndex: paths.contains(path) ? paths.indexOf(path) : 0,
-      onDestinationSelected: (i) => context.go(paths[i]),
-      destinations: const [
-        NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
-        NavigationDestination(
-          icon: Icon(Icons.explore_outlined),
-          label: 'Explore',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.add_box, color: navy),
-          label: 'Post property',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.favorite_border),
-          label: 'Saved',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.person_outline),
-          label: 'Profile',
+    bottomNavigationBar: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const CompareBar(),
+        NavigationBar(
+          selectedIndex: paths.contains(path) ? paths.indexOf(path) : 0,
+          onDestinationSelected: (i) => context.go(paths[i]),
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home, color: navy),
+              label: 'Home',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.search),
+              selectedIcon: Icon(Icons.search, color: navy),
+              label: 'Search',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.add_box, color: navy),
+              label: 'Post',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.favorite_border),
+              selectedIcon: Icon(Icons.favorite, color: navy),
+              label: 'Saved',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.person_outline),
+              selectedIcon: Icon(Icons.person, color: navy),
+              label: 'Account',
+            ),
+          ],
         ),
       ],
     ),
@@ -333,71 +450,144 @@ class _LoginState extends ConsumerState<Login> {
         }
       }
     } catch (e) {
-      if (mounted) setState(() => error = errorMessage(e));
+      final message = errorMessage(e);
+      if (mounted) {
+        setState(
+          () => error =
+              RegExp(
+                'invalid (email|password)',
+                caseSensitive: false,
+              ).hasMatch(message)
+              ? 'The email or password is incorrect.'
+              : RegExp('already exists', caseSensitive: false).hasMatch(message)
+              ? 'An account with this email already exists. Sign in instead.'
+              : message,
+        );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
   }
 
+  bool hidden = true;
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(register ? 'Create account' : 'Sign in')),
-    body: ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        Form(
-          key: form,
-          child: Column(
-            spacing: 14,
-            children: [
-              if (register)
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+        children: [
+          Form(
+            key: form,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 14,
+              children: [
+                SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('Sign in')),
+                    ButtonSegment(value: true, label: Text('Create account')),
+                  ],
+                  selected: {register},
+                  onSelectionChanged: busy
+                      ? null
+                      : (value) => setState(() {
+                          register = value.first;
+                          error = null;
+                        }),
+                ),
+                Text(
+                  register ? 'Create your account' : 'Welcome back',
+                  style: Theme.of(context).textTheme.headlineSmall
+                      ?.copyWith(fontWeight: FontWeight.w700, color: ink),
+                ),
+                Text(
+                  register ? 'It’s free and takes less than a minute.' : 'Sign in to manage saved properties, enquiries and listings.',
+                  style: const TextStyle(color: muted),
+                ),
+                if (register)
+                  TextFormField(
+                    controller: name,
+                    textInputAction: TextInputAction.next,
+                    autofillHints: const [AutofillHints.name],
+                    decoration: const InputDecoration(labelText: 'Full name'),
+                    validator: (v) => v == null || v.trim().length < 2
+                        ? 'Enter your name'
+                        : null,
+                  ),
                 TextFormField(
-                  controller: name,
-                  decoration: const InputDecoration(labelText: 'Full name'),
-                  validator: (v) => v == null || v.trim().length < 2
-                      ? 'Enter your name'
+                  controller: email,
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.next,
+                  autofillHints: const [AutofillHints.email],
+                  decoration: const InputDecoration(labelText: 'Email'),
+                  validator: (v) =>
+                      v == null ||
+                          !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                              .hasMatch(v.trim())
+                      ? 'Enter a valid email address'
                       : null,
                 ),
-              TextFormField(
-                controller: email,
-                keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(labelText: 'Email'),
-                validator: (v) =>
-                    v == null || !v.contains('@') ? 'Enter your email' : null,
-              ),
-              TextFormField(
-                controller: password,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: 'Password'),
-                validator: (v) => v == null || v.length < 10
-                    ? 'Use at least 10 characters'
-                    : null,
-              ),
-              if (error != null) Text(error!),
-              FilledButton(
-                onPressed: busy ? null : submit,
-                child: Text(
-                  busy
-                      ? 'Please wait'
-                      : register
-                      ? 'Create account'
-                      : 'Sign in',
+                TextFormField(
+                  controller: password,
+                  obscureText: hidden,
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) => busy ? null : submit(),
+                  autofillHints: [
+                    register
+                        ? AutofillHints.newPassword
+                        : AutofillHints.password,
+                  ],
+                  decoration: InputDecoration(
+                    labelText: 'Password',
+                    helperText: register ? 'At least 10 characters' : null,
+                    suffixIcon: IconButton(
+                      tooltip: hidden ? 'Show password' : 'Hide password',
+                      onPressed: () => setState(() => hidden = !hidden),
+                      icon: Icon(
+                        hidden
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                      ),
+                    ),
+                  ),
+                  validator: (v) => v == null || v.length < 10
+                      ? 'Use at least 10 characters'
+                      : null,
                 ),
-              ),
-              TextButton(
-                onPressed: busy
-                    ? null
-                    : () => setState(() => register = !register),
-                child: Text(
-                  register
-                      ? 'Already registered? Sign in'
-                      : 'Create an account',
+                if (error != null)
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xfffdecea),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      error!,
+                      style: const TextStyle(color: Color(0xff8c1d16)),
+                    ),
+                  ),
+                FilledButton(
+                  onPressed: busy ? null : submit,
+                  child: Text(
+                    busy
+                        ? 'Please wait…'
+                        : register
+                        ? 'Create account'
+                        : 'Sign in',
+                  ),
                 ),
-              ),
-            ],
+                const Text(
+                  'By continuing you agree to Nivara’s terms and privacy policy.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: muted, fontSize: 12),
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     ),
   );
 }

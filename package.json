@@ -23,7 +23,8 @@
     "test:api": "node scripts/with-env.mjs .env.demo -- tsx scripts/smoke.ts",
     "test:security": "node scripts/with-env.mjs .env.demo -- tsx scripts/security.ts",
     "test:e2e": "node scripts/with-env.mjs .env.demo -- node scripts/e2e.mjs",
-    "test:unit": "tsx --test scripts/unit.test.ts"
+    "test:unit": "tsx --test scripts/unit.test.ts",
+    "test:clean": "node scripts/with-env.mjs .env.demo -- tsx scripts/clean-test-data.ts"
   },
   "keywords": [],
   "author": "",

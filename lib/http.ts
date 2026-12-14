@@ -42,3 +42,9 @@ export async function limit(key: string, max: number, windowMs: number) {
   });
   if (row.count > max) throw new HttpError(429, "Too many requests. Please try again later.");
 }
+
+/** Quotes a CSV cell and neutralises spreadsheet formulas (CSV injection). */
+export function csvCell(v: unknown) {
+  const value = String(v ?? "");
+  return '"' + (/^[\s]*[=+@-]|^[\t\r\n]/.test(value) ? "'" : "") + value.replaceAll('"','""') + '"';
+}

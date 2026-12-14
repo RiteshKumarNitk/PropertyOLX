@@ -9,3 +9,5 @@ generated/
 .neon
 test-results/
 .demo-credentials*
+.next-demo/
+.local-uploads/

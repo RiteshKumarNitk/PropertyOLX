@@ -56,112 +56,644 @@ class MarketImage extends StatelessWidget {
   );
 }
 
+/// A small rounded label, matching the website's pills.
+class Tag extends StatelessWidget {
+  const Tag(
+    this.text, {
+    super.key,
+    this.color = navy,
+    this.background = const Color(0xffe8f1f9),
+  });
+  final String text;
+  final Color color, background;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+    decoration: BoxDecoration(
+      color: background,
+      borderRadius: BorderRadius.circular(4),
+    ),
+    child: Text(
+      text,
+      style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700),
+    ),
+  );
+}
+
+const featuredTag = Tag(
+  'Featured',
+  color: Color(0xff2b1d00),
+  background: accent,
+);
+const demoTag = Tag('Demo', color: demoTone, background: Color(0xfff1ecf9));
+
+void toggleCompare(BuildContext context, WidgetRef ref, RowData property) {
+  if (!ref.read(compareProvider.notifier).toggle(property)) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'You can compare up to three properties. Remove one first.',
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> toggleSaved(
+  BuildContext context,
+  WidgetRef ref,
+  RowData property,
+  bool saved,
+) async {
+  if (!(ref.read(sessionProvider).value ?? false)) {
+    openLogin(context);
+    return;
+  }
+  await runAction(context, () async {
+    await ref
+        .read(apiProvider)
+        .call('favourites/${property['id']}', saved ? 'DELETE' : 'PUT');
+    ref.invalidate(feed('favourites'));
+  });
+}
+
 class PropertyTile extends ConsumerWidget {
   const PropertyTile(this.property, {super.key, this.saved = false});
   final RowData property;
   final bool saved;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final pics = pictures(property);
+    final p = property;
+    final pics = pictures(p);
     final signed = ref.watch(sessionProvider).value ?? false;
     final bookmarks = signed ? ref.watch(feed('favourites')).value : null;
     final isSaved = bookmarks is List
-        ? rows(bookmarks).any((p) => p['id'] == property['id'])
+        ? rows(bookmarks).any((x) => x['id'] == p['id'])
         : saved;
+    final comparing = ref
+        .watch(compareProvider)
+        .any((x) => x['slug'] == p['slug']);
+    final rent = p['purpose'] == 'RENT';
+    final rate = rent ? '/ month' : perSqft(p['price'], p['squareFeet']);
+    final facts = <(IconData, String)>[
+      if (p['bhk'] != null)
+        (Icons.bed_outlined, '${p['bhk']} BHK')
+      else if (p['category']?['name'] is String)
+        (Icons.apartment_outlined, p['category']['name']),
+      if (p['area'] != null)
+        (Icons.straighten, areaText(p['area'], p['areaUnit']?['name'])),
+      if (p['furnishing']?['name'] is String)
+        (Icons.chair_outlined, p['furnishing']['name']),
+    ];
     return Card(
       clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Stack(
+      child: InkWell(
+        onTap: () => context.push(propertyRoute(p)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AspectRatio(
+              aspectRatio: 16 / 10,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  MarketImage(pics.firstOrNull ?? '/photos/house.jpg'),
+                  Positioned(
+                    left: 10,
+                    top: 10,
+                    child: Row(
+                      spacing: 5,
+                      children: [
+                        if (p['featured'] == true) featuredTag,
+                        if (p['demo'] == true) demoTag,
+                      ],
+                    ),
+                  ),
+                  Positioned(
+                    right: 8,
+                    top: 8,
+                    child: Material(
+                      color: Colors.white,
+                      shape: const CircleBorder(),
+                      elevation: 1,
+                      child: IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: isSaved
+                            ? 'Remove from saved'
+                            : 'Save property',
+                        onPressed: () => toggleSaved(context, ref, p, isSaved),
+                        icon: Icon(
+                          isSaved ? Icons.favorite : Icons.favorite_border,
+                          color: isSaved ? const Color(0xffb3261e) : ink,
+                          size: 20,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (pics.length > 1)
+                    Positioned(
+                      left: 8,
+                      bottom: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xb30b1620),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Row(
+                          spacing: 3,
+                          children: [
+                            const Icon(
+                              Icons.photo_camera_outlined,
+                              size: 12,
+                              color: Colors.white,
+                            ),
+                            Text(
+                              '${pics.length}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 3,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    spacing: 6,
+                    children: [
+                      Text(
+                        money(p['price']),
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: ink,
+                        ),
+                      ),
+                      if (rate != null)
+                        Text(
+                          rate,
+                          style: const TextStyle(fontSize: 12, color: muted),
+                        ),
+                    ],
+                  ),
+                  Text(
+                    '${p['title'] ?? 'Property'}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: ink,
+                    ),
+                  ),
+                  Row(
+                    spacing: 3,
+                    children: [
+                      const Icon(Icons.place_outlined, size: 14, color: muted),
+                      Expanded(
+                        child: Text(
+                          place(p),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: muted, fontSize: 13),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    children: facts
+                        .map(
+                          (f) => Row(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: 4,
+                            children: [
+                              Icon(f.$1, size: 15, color: muted),
+                              Text(
+                                f.$2,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: Color(0xff334150),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.only(left: 12, right: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      [
+                        capitalised(p['listedBy']),
+                        timeAgo(p['publishedAt']),
+                      ].where((s) => s.isNotEmpty).join(' · '),
+                      style: const TextStyle(color: muted, fontSize: 12),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => toggleCompare(context, ref, p),
+                    icon: Icon(
+                      comparing ? Icons.check_box : Icons.view_column_outlined,
+                      size: 17,
+                    ),
+                    label: Text(comparing ? 'Comparing' : 'Compare'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: comparing
+                          ? const Color(0xff1d7048)
+                          : const Color(0xff1f5b8c),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Shown above the bottom navigation while properties are picked for comparison.
+class CompareBar extends ConsumerWidget {
+  const CompareBar({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final picks = ref.watch(compareProvider);
+    if (picks.isEmpty) return const SizedBox.shrink();
+    return Material(
+      color: Colors.white,
+      elevation: 3,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+        child: Row(
+          children: [
+            const Icon(Icons.view_column_outlined, color: navy),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${picks.length} of ${CompareList.limit} selected',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: ink,
+                    ),
+                  ),
+                  Text(
+                    picks.length == 1
+                        ? 'Add one more to compare'
+                        : 'Compare your shortlist',
+                    style: const TextStyle(color: muted, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            TextButton(
+              onPressed: () => ref.read(compareProvider.notifier).clear(),
+              child: const Text('Clear'),
+            ),
+            FilledButton(
+              onPressed: picks.length < 2
+                  ? null
+                  : () => context.push('/compare'),
+              child: const Text('Compare'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class CompareScreen extends ConsumerWidget {
+  const CompareScreen({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final picks = ref.watch(compareProvider);
+    final loaded = picks
+        .map((p) => ref.watch(feed('properties/${p['slug']}')))
+        .toList();
+    Widget body;
+    if (picks.isEmpty) {
+      body = Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 10,
             children: [
-              InkWell(
-                onTap: () => context.push(propertyRoute(property)),
-                child: MarketImage(
-                  pics.firstOrNull ?? '/photos/house.jpg',
-                  height: 172,
-                  width: double.infinity,
-                ),
+              const Text(
+                'Nothing to compare yet',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
               ),
-              Positioned(
-                left: 9,
-                top: 9,
-                child: Wrap(
-                  spacing: 5,
-                  children: [
-                    if (property['featured'] == true)
-                      const Chip(label: Text('Featured')),
-                    if (property['demo'] == true)
-                      const Chip(label: Text('Demo')),
-                  ],
-                ),
+              const Text(
+                'Tap “Compare” on up to three listings to see them side by side.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: muted),
               ),
-              Positioned(
-                right: 9,
-                top: 9,
-                child: IconButton.filledTonal(
-                  tooltip: isSaved ? 'Remove from saved' : 'Save property',
-                  onPressed: () async {
-                    if (!signed) {
-                      openLogin(context);
-                      return;
-                    }
-                    await runAction(context, () async {
-                      await ref
-                          .read(apiProvider)
-                          .call(
-                            'favourites/${property['id']}',
-                            isSaved ? 'DELETE' : 'PUT',
-                          );
-                      ref.invalidate(feed('favourites'));
-                    });
-                  },
-                  icon: Icon(isSaved ? Icons.favorite : Icons.favorite_border),
-                ),
+              FilledButton(
+                onPressed: () => context.go('/explore'),
+                child: const Text('Browse properties'),
               ),
             ],
           ),
-          Padding(
-            padding: const EdgeInsets.all(13),
+        ),
+      );
+    } else if (loaded.any((v) => v.isLoading)) {
+      body = const Center(child: CircularProgressIndicator());
+    } else {
+      final items = <RowData>[];
+      // A listing that is no longer public (sold, unpublished) is skipped.
+      for (final value in loaded) {
+        if (value.hasValue && value.value is Map) {
+          items.add(Map<String, dynamic>.from(value.value as Map));
+        }
+      }
+      double? number(Object? v) => double.tryParse('${v ?? ''}');
+      double? lowest(List<double?> v) => v.whereType<double>().isEmpty
+          ? null
+          : v.whereType<double>().reduce((a, b) => a < b ? a : b);
+      double? highest(List<double?> v) => v.whereType<double>().isEmpty
+          ? null
+          : v.whereType<double>().reduce((a, b) => a > b ? a : b);
+      final prices = items.map((p) => number(p['price'])).toList();
+      final rates = items
+          .map(
+            (p) => p['purpose'] == 'RENT'
+                ? null
+                : (number(p['price']) ?? 0) /
+                      (number(p['squareFeet']) ?? double.infinity),
+          )
+          .map((v) => v == 0 ? null : v)
+          .toList();
+      final areas = items.map((p) => number(p['squareFeet'])).toList();
+      final best = (lowest(prices), lowest(rates), highest(areas));
+      final rowsData = <(String, List<String>, int?)>[
+        (
+          'Price',
+          items
+              .map(
+                (p) =>
+                    money(p['price']) +
+                    (p['purpose'] == 'RENT' ? ' / month' : ''),
+              )
+              .toList(),
+          0,
+        ),
+        ('Location', items.map((p) => place(p)).toList(), null),
+        (
+          'Property type',
+          items.map((p) => '${p['category']?['name'] ?? '—'}').toList(),
+          null,
+        ),
+        (
+          'Configuration',
+          items.map((p) => p['bhk'] == null ? '—' : '${p['bhk']} BHK').toList(),
+          null,
+        ),
+        (
+          'Price per sq ft',
+          items
+              .map(
+                (p) => p['purpose'] == 'RENT'
+                    ? '—'
+                    : (perSqft(p['price'], p['squareFeet']) ?? '—'),
+              )
+              .toList(),
+          1,
+        ),
+        (
+          'Carpet area',
+          items
+              .map((p) => areaText(p['area'], p['areaUnit']?['name']))
+              .toList(),
+          2,
+        ),
+        (
+          'Bathrooms',
+          items.map((p) => '${p['bathrooms'] ?? '—'}').toList(),
+          null,
+        ),
+        (
+          'Facing',
+          items.map((p) => '${p['facing']?['name'] ?? '—'}').toList(),
+          null,
+        ),
+        (
+          'Furnishing',
+          items.map((p) => '${p['furnishing']?['name'] ?? '—'}').toList(),
+          null,
+        ),
+        (
+          'Construction',
+          items
+              .map(
+                (p) => p['construction'] == 'UNDER_CONSTRUCTION'
+                    ? 'Under construction'
+                    : 'Ready to move',
+              )
+              .toList(),
+          null,
+        ),
+        (
+          'Listed by',
+          items.map((p) => capitalised(p['listedBy'])).toList(),
+          null,
+        ),
+        (
+          'Maintenance',
+          items
+              .map(
+                (p) => p['maintenance'] == null
+                    ? '—'
+                    : '${money(p['maintenance'])} / month',
+              )
+              .toList(),
+          null,
+        ),
+        ('Parking', items.map((p) => '${p['parking'] ?? '—'}').toList(), null),
+        (
+          'Amenities',
+          items
+              .map(
+                (p) =>
+                    rows(p['amenities'] ?? [])
+                        .map((a) => a['amenity']['name'])
+                        .join(', '),
+              )
+              .toList(),
+          null,
+        ),
+      ];
+      bool isBest(int? kind, int column) {
+        if (kind == null || items.length < 2) return false;
+        final value = [prices, rates, areas][kind][column];
+        return value != null && value == [best.$1, best.$2, best.$3][kind];
+      }
+
+      const labelWidth = 116.0, columnWidth = 176.0;
+      body = SingleChildScrollView(
+        padding: const EdgeInsets.all(12),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border.all(color: line),
+              borderRadius: BorderRadius.circular(8),
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 5,
               children: [
-                Text(
-                  '${money(property['price'])}${property['purpose'] == 'RENT' ? ' / month' : ''}',
-                  style: const TextStyle(
-                    fontSize: 23,
-                    color: navy,
-                    fontWeight: FontWeight.bold,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(width: labelWidth),
+                    for (final p in items)
+                      SizedBox(
+                        width: columnWidth,
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 6,
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(6),
+                                child: MarketImage(
+                                  pictures(p).firstOrNull ??
+                                      '/photos/house.jpg',
+                                  height: 96,
+                                  width: columnWidth,
+                                ),
+                              ),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: InkWell(
+                                      onTap: () =>
+                                          context.push(propertyRoute(p)),
+                                      child: Text(
+                                        '${p['title']}',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    tooltip: 'Remove from comparison',
+                                    onPressed: () => ref
+                                        .read(compareProvider.notifier)
+                                        .toggle(p),
+                                    icon: const Icon(Icons.close, size: 18),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                for (final (label, values, kind) in rowsData)
+                  DecoratedBox(
+                    decoration: const BoxDecoration(
+                      border: Border(top: BorderSide(color: line)),
+                    ),
+                    child: IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Container(
+                            width: labelWidth,
+                            color: wash,
+                            padding: const EdgeInsets.all(9),
+                            child: Text(
+                              label,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xff334150),
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                          for (final (i, v) in values.indexed)
+                            Container(
+                              width: columnWidth,
+                              padding: const EdgeInsets.all(9),
+                              color: isBest(kind, i)
+                                  ? const Color(0xffe7f4ec)
+                                  : null,
+                              child: Text.rich(
+                                TextSpan(
+                                  text: v.isEmpty ? '—' : v,
+                                  children: [
+                                    if (isBest(kind, i))
+                                      TextSpan(
+                                        text: kind == 2
+                                            ? '  LARGEST'
+                                            : '  LOWEST',
+                                        style: const TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w800,
+                                          color: Color(0xff1d7048),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: isBest(kind, i)
+                                      ? FontWeight.w700
+                                      : FontWeight.w400,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
-                Text(
-                  '${property['title'] ?? 'Property'}',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                Text(place(property)),
-                Text(
-                  [
-                    property['category']?['name'],
-                    if (property['bhk'] != null) '${property['bhk']} BHK',
-                    if (property['area'] != null)
-                      '${property['area']} ${property['areaUnit']?['name'] ?? ''}',
-                    property['furnishing']?['name'],
-                    readable(property['listedBy']),
-                  ].whereType<String>().where((s) => s.isNotEmpty).join(' · '),
-                ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: () => context.push(propertyRoute(property)),
-                    child: const Text('View details ↗'),
-                  ),
-                ),
               ],
             ),
           ),
-        ],
-      ),
+        ),
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(title: const Text('Compare properties')),
+      body: body,
     );
   }
 }
@@ -232,147 +764,251 @@ class _HomeState extends ConsumerState<Home> {
                 spacing: 14,
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
                     decoration: BoxDecoration(
-                      color: const Color(0xffeaf1f1),
-                      borderRadius: BorderRadius.circular(15),
+                      color: navy,
+                      borderRadius: BorderRadius.circular(8),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       spacing: 12,
                       children: [
-                        Text(
-                          'Find your kind of home.',
-                          style: Theme.of(context).textTheme.headlineMedium
-                              ?.copyWith(
-                                color: navy,
-                                fontWeight: FontWeight.w700,
-                              ),
-                        ),
-                        DropdownButton<String>(
-                          value: selected,
-                          items: names
-                              .map(
-                                (name) => DropdownMenuItem(
-                                  value: name,
-                                  child: Text(name),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (value) => setState(() => city = value),
-                        ),
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            ChoiceChip(
-                              label: const Text('Buy'),
-                              selected: purpose == 'BUY',
-                              onSelected: (_) =>
-                                  setState(() => purpose = 'BUY'),
-                            ),
-                            ChoiceChip(
-                              label: const Text('Rent'),
-                              selected: purpose == 'RENT',
-                              onSelected: (_) =>
-                                  setState(() => purpose = 'RENT'),
-                            ),
-                            ActionChip(
-                              label: const Text('Sell'),
-                              onPressed: () => context.go('/post'),
-                            ),
-                          ],
-                        ),
-                        TextField(
-                          controller: query,
-                          textInputAction: TextInputAction.search,
-                          onSubmitted: (_) => explore({'city': ?selected}),
-                          decoration: InputDecoration(
-                            labelText: 'Locality or project',
-                            suffixIcon: IconButton(
-                              tooltip: 'Search',
-                              onPressed: () => explore({'city': ?selected}),
-                              icon: const Icon(Icons.search),
-                            ),
+                        const Text(
+                          'JAIPUR, RAJASTHAN',
+                          style: TextStyle(
+                            color: Color(0xffd8e4ee),
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1,
                           ),
-                          onChanged: (value) {
-                            debounce?.cancel();
-                            debounce = Timer(
-                              const Duration(milliseconds: 320),
-                              () {
-                                if (mounted) {
-                                  setState(() => suggestions = value.trim());
-                                }
-                              },
-                            );
-                          },
                         ),
-                        if (suggestions.length >= 2)
-                          ref
-                              .watch(
-                                feed(
-                                  Uri(
-                                    path: 'properties',
-                                    queryParameters: {
-                                      'q': suggestions,
-                                      'purpose': purpose,
-                                      'city': ?selected,
-                                      'size': '4',
-                                    },
-                                  ).toString(),
-                                ),
-                              )
-                              .when(
-                                data: (value) => Wrap(
-                                  spacing: 6,
-                                  children: rows(value['items'])
-                                      .expand(
-                                        (p) => [
-                                          p['project'],
-                                          p['locality']?['name'],
-                                        ],
-                                      )
-                                      .whereType<String>()
-                                      .toSet()
-                                      .take(6)
-                                      .map(
-                                        (name) => ActionChip(
-                                          label: Text(name),
-                                          onPressed: () => explore({
-                                            'q': name,
-                                            'city': ?selected,
-                                          }),
-                                        ),
-                                      )
-                                      .toList(),
-                                ),
-                                loading: () => const LinearProgressIndicator(),
-                                error: (e, s) => const SizedBox.shrink(),
+                        Text(
+                          'Find a home you’ll love in ${selected ?? 'Jaipur'}.',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 25,
+                            height: 1.15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: 10,
+                            children: [
+                              Row(
+                                children: [
+                                  for (final (value, label) in [
+                                    ('BUY', 'Buy'),
+                                    ('RENT', 'Rent'),
+                                  ])
+                                    Padding(
+                                      padding: const EdgeInsets.only(right: 6),
+                                      child: ChoiceChip(
+                                        showCheckmark: false,
+                                        label: Text(label),
+                                        selected: purpose == value,
+                                        onSelected: (_) =>
+                                            setState(() => purpose = value),
+                                      ),
+                                    ),
+                                  const Spacer(),
+                                  TextButton(
+                                    onPressed: () => context.go('/post'),
+                                    child: const Text('Sell / Rent out · Free'),
+                                  ),
+                                ],
                               ),
+                              Row(
+                                spacing: 8,
+                                children: [
+                                  DropdownButton<String>(
+                                    value: selected,
+                                    underline: const SizedBox.shrink(),
+                                    style: const TextStyle(
+                                      color: ink,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 14,
+                                    ),
+                                    items: names
+                                        .map(
+                                          (name) => DropdownMenuItem(
+                                            value: name,
+                                            child: Text(name),
+                                          ),
+                                        )
+                                        .toList(),
+                                    onChanged: (value) =>
+                                        setState(() => city = value),
+                                  ),
+                                  Expanded(
+                                    child: TextField(
+                                      controller: query,
+                                      textInputAction: TextInputAction.search,
+                                      onSubmitted: (_) =>
+                                          explore({'city': ?selected}),
+                                      decoration: InputDecoration(
+                                        hintText:
+                                            'Locality, project or landmark',
+                                        suffixIcon: IconButton(
+                                          tooltip: 'Search',
+                                          onPressed: () =>
+                                              explore({'city': ?selected}),
+                                          icon: const Icon(
+                                            Icons.search,
+                                            color: navy,
+                                          ),
+                                        ),
+                                      ),
+                                      onChanged: (value) {
+                                        debounce?.cancel();
+                                        debounce = Timer(
+                                          const Duration(milliseconds: 320),
+                                          () {
+                                            if (mounted) {
+                                              setState(
+                                                () =>
+                                                    suggestions = value.trim(),
+                                              );
+                                            }
+                                          },
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (suggestions.length >= 2)
+                                ref
+                                    .watch(
+                                      feed(
+                                        Uri(
+                                          path: 'properties',
+                                          queryParameters: {
+                                            'q': suggestions,
+                                            'purpose': purpose,
+                                            'city': ?selected,
+                                            'size': '4',
+                                          },
+                                        ).toString(),
+                                      ),
+                                    )
+                                    .when(
+                                      data: (value) => Wrap(
+                                        spacing: 6,
+                                        children:
+                                            <String>{
+                                                  ...rows(values['localities'])
+                                                      .map(
+                                                        (l) =>
+                                                            l['name'] as String,
+                                                      )
+                                                      .where(
+                                                        (n) => n
+                                                            .toLowerCase()
+                                                            .contains(
+                                                              suggestions
+                                                                  .toLowerCase(),
+                                                            ),
+                                                      ),
+                                                  ...rows(value['items'])
+                                                      .expand(
+                                                        (p) => [
+                                                          p['project'],
+                                                          p['locality']?['name'],
+                                                        ],
+                                                      )
+                                                      .whereType<String>(),
+                                                }
+                                                .take(6)
+                                                .map(
+                                                  (name) => ActionChip(
+                                                    avatar: const Icon(
+                                                      Icons.place_outlined,
+                                                      size: 16,
+                                                    ),
+                                                    label: Text(name),
+                                                    onPressed: () => explore({
+                                                      'q': name,
+                                                      'city': ?selected,
+                                                    }),
+                                                  ),
+                                                )
+                                                .toList(),
+                                      ),
+                                      loading: () =>
+                                          const LinearProgressIndicator(),
+                                      error: (e, s) => const SizedBox.shrink(),
+                                    ),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
                   ),
-                  Text(
-                    'Explore by property type',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  Wrap(
-                    spacing: 7,
+                  const Text('Browse by property type', style: sectionTitle),
+                  GridView.count(
+                    crossAxisCount: 4,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    mainAxisSpacing: 6,
+                    crossAxisSpacing: 6,
+                    childAspectRatio: .92,
                     children: rows(values['categories'])
+                        .where((c) => categoryIcons.containsKey(c['name']))
                         .map(
-                          (c) => ActionChip(
-                            label: Text(c['name']),
-                            onPressed: () => explore({
+                          (c) => InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () => explore({
                               'category': c['id'],
                               'city': ?selected,
                             }),
+                            child: Container(
+                              padding: const EdgeInsets.all(6),
+                              decoration: BoxDecoration(
+                                border: Border.all(color: line),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                spacing: 6,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(7),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xffeef4f9),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Icon(
+                                      categoryIcons[c['name']],
+                                      color: navy,
+                                      size: 20,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${c['name']}',
+                                    textAlign: TextAlign.center,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      height: 1.15,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         )
                         .toList(),
                   ),
-                  Text(
-                    'Popular localities',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
+                  const Text('Popular localities', style: sectionTitle),
                   Wrap(
                     spacing: 7,
                     children: rows(values['localities'])
@@ -403,7 +1039,7 @@ class _HomeState extends ConsumerState<Home> {
                 'properties?featured=true&size=3${city == null ? '' : '&city=${Uri.encodeQueryComponent(city!)}'}',
           ),
           const SizedBox(height: 17),
-          Text('Shop by budget', style: Theme.of(context).textTheme.titleLarge),
+          const Text('Buy within your budget', style: sectionTitle),
           Wrap(
             spacing: 8,
             children: [
@@ -433,10 +1069,7 @@ class _HomeState extends ConsumerState<Home> {
                 'properties?size=3${city == null ? '' : '&city=${Uri.encodeQueryComponent(city!)}'}',
           ),
           if (view is List && view.isNotEmpty) ...[
-            Text(
-              'Recently viewed',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
+            const Text('Recently viewed', style: sectionTitle),
             ...rows(view)
                 .take(3)
                 .map(
@@ -481,6 +1114,22 @@ class _HomeState extends ConsumerState<Home> {
   }
 }
 
+const sectionTitle = TextStyle(
+  fontSize: 18,
+  fontWeight: FontWeight.w700,
+  color: ink,
+);
+const categoryIcons = <String, IconData>{
+  'Flat / Apartment': Icons.apartment,
+  'Independent House': Icons.house_outlined,
+  'Villa': Icons.villa_outlined,
+  'Residential Plot': Icons.landscape_outlined,
+  'Office Space': Icons.business_center_outlined,
+  'Shop / Showroom': Icons.storefront_outlined,
+  'Warehouse': Icons.warehouse_outlined,
+  'Studio Apartment': Icons.bed_outlined,
+};
+
 class _HomeFeed extends ConsumerWidget {
   const _HomeFeed({required this.title, required this.path});
   final String title, path;
@@ -490,7 +1139,8 @@ class _HomeFeed extends ConsumerWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: Theme.of(context).textTheme.titleLarge),
+        Text(title, style: sectionTitle),
+        const SizedBox(height: 4),
         ref
             .watch(feed(path))
             .when(
@@ -844,6 +1494,19 @@ class _DetailState extends ConsumerState<_Detail> {
         final data = await ref.read(apiProvider).call('$path/contact', 'POST', {
           'channel': action,
         });
+        if (data is Map && data['href'] == null) {
+          // Demo listings never reveal a number; the server explains why.
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  '${data['message'] ?? 'Contact details are not available for this listing.'}',
+                ),
+              ),
+            );
+          }
+          return;
+        }
         if (!await launchUrl(
           Uri.parse(data['href']),
           mode: LaunchMode.externalApplication,
@@ -870,16 +1533,21 @@ class _DetailState extends ConsumerState<_Detail> {
     });
   }
 
+  int photo = 0;
+
   @override
   Widget build(BuildContext context) {
     final pics = pictures(p);
-    final facts = <String, dynamic>{
-      'Category': p['category']?['name'],
-      'BHK': p['bhk'],
+    final rent = p['purpose'] == 'RENT';
+    final facts = <String, Object?>{
+      'Property type': p['category']?['name'],
+      'Configuration': p['bhk'] == null ? null : '${p['bhk']} BHK',
       'Carpet area': p['area'] == null
           ? null
-          : '${p['area']} ${p['areaUnit']?['name'] ?? ''}',
-      'Built-up area': p['builtUpArea'],
+          : areaText(p['area'], p['areaUnit']?['name']),
+      'Built-up area': p['builtUpArea'] == null
+          ? null
+          : areaText(p['builtUpArea'], p['areaUnit']?['name']),
       'Bedrooms': p['bedrooms'],
       'Bathrooms': p['bathrooms'],
       'Balconies': p['balconies'],
@@ -887,139 +1555,494 @@ class _DetailState extends ConsumerState<_Detail> {
           ? null
           : '${p['floor']} of ${p['totalFloors'] ?? '—'}',
       'Facing': p['facing']?['name'],
-      'Parking': p['parking'],
       'Furnishing': p['furnishing']?['name'],
-      'Construction': readable(p['construction']),
-      'Age': p['age'] == null ? null : '${p['age']} years',
-      'Maintenance': p['maintenance'] == null ? null : money(p['maintenance']),
-      'Deposit': p['deposit'] == null ? null : money(p['deposit']),
-      'Available from': p['availableAt']?.toString().split('T').first,
-      'Listed': p['publishedAt']?.toString().split('T').first,
-    };
+      'Covered parking': p['parking'],
+      'Construction': p['construction'] == 'UNDER_CONSTRUCTION'
+          ? 'Under construction'
+          : 'Ready to move',
+      'Property age': p['age'] == null ? null : '${p['age']} years',
+      'Maintenance': p['maintenance'] == null
+          ? null
+          : '${money(p['maintenance'])} / month',
+      'Security deposit': p['deposit'] == null ? null : money(p['deposit']),
+      'Available from': p['availableAt'] == null
+          ? 'Immediately'
+          : shortDate(p['availableAt']),
+      'Posted': shortDate(p['publishedAt']),
+    }..removeWhere((k, v) => v == null || v == '');
     final signed = ref.watch(sessionProvider).value ?? false;
     final favourites = signed ? ref.watch(feed('favourites')).value : null;
     final saved =
         favourites is List && rows(favourites).any((f) => f['id'] == p['id']);
-    return ListView(
-      padding: const EdgeInsets.all(16),
+    final comparing = ref
+        .watch(compareProvider)
+        .any((x) => x['slug'] == p['slug']);
+    final paragraphs = '${p['description'] ?? ''}'.split(RegExp(r'\n\s*\n'));
+    final rate = rent ? null : perSqft(p['price'], p['squareFeet']);
+    const heading = TextStyle(
+      fontSize: 17,
+      fontWeight: FontWeight.w700,
+      color: ink,
+    );
+    Widget section(String title, Widget child) => Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        border: Border.all(color: line),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 10,
+        children: [
+          Text(title, style: heading),
+          child,
+        ],
+      ),
+    );
+    return Column(
       children: [
-        if (pics.isNotEmpty)
-          SizedBox(
-            height: 236,
-            child: PageView.builder(
-              itemCount: pics.length,
-              itemBuilder: (context, index) => InkWell(
-                onTap: () => showDialog<void>(
-                  context: context,
-                  builder: (context) => Dialog.fullscreen(
-                    child: Scaffold(
-                      appBar: AppBar(
-                        title: Text('${index + 1} of ${pics.length}'),
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.zero,
+            children: [
+              if (pics.isNotEmpty)
+                AspectRatio(
+                  aspectRatio: 4 / 3,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      PageView.builder(
+                        itemCount: pics.length,
+                        onPageChanged: (i) => setState(() => photo = i),
+                        itemBuilder: (context, index) => GestureDetector(
+                          onTap: () => showDialog<void>(
+                            context: context,
+                            builder: (context) => _Lightbox(
+                              pictures: pics,
+                              start: index,
+                              title: '${p['title']}',
+                            ),
+                          ),
+                          child: MarketImage(
+                            pics[index],
+                            width: double.infinity,
+                          ),
+                        ),
                       ),
-                      body: InteractiveViewer(
-                        child: Center(child: MarketImage(pics[index])),
+                      Positioned(
+                        left: 12,
+                        bottom: 12,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Row(
+                            spacing: 5,
+                            children: [
+                              const Icon(
+                                Icons.photo_library_outlined,
+                                size: 15,
+                              ),
+                              Text(
+                                '${photo + 1} / ${pics.length}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: MarketImage(pics[index], width: double.infinity),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        Tag(rent ? 'For rent' : 'For sale'),
+                        Tag(
+                          p['construction'] == 'UNDER_CONSTRUCTION'
+                              ? 'Under construction'
+                              : 'Ready to move',
+                          color: const Color(0xff1d7048),
+                          background: const Color(0xffe7f4ec),
+                        ),
+                        if (p['featured'] == true) featuredTag,
+                        if (p['demo'] == true)
+                          const Tag(
+                            'Demo listing · fictional',
+                            color: demoTone,
+                            background: Color(0xfff1ecf9),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '${p['title']}',
+                      style: const TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.w700,
+                        color: ink,
+                        height: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      spacing: 4,
+                      children: [
+                        const Icon(
+                          Icons.place_outlined,
+                          size: 16,
+                          color: muted,
+                        ),
+                        Expanded(
+                          child: Text(
+                            [p['project'], place(p), p['pin']]
+                                .whereType<String>()
+                                .where((x) => x.isNotEmpty)
+                                .join(', '),
+                            style: const TextStyle(color: muted),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      spacing: 8,
+                      children: [
+                        Text(
+                          money(p['price']),
+                          style: const TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w800,
+                            color: ink,
+                          ),
+                        ),
+                        Text(
+                          rent ? '/ month' : (rate ?? ''),
+                          style: const TextStyle(color: muted),
+                        ),
+                        if (p['negotiable'] == true)
+                          const Text(
+                            'Negotiable',
+                            style: TextStyle(
+                              color: Color(0xff1d7048),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      spacing: 8,
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () =>
+                                toggleSaved(context, ref, p, saved),
+                            icon: Icon(
+                              saved ? Icons.favorite : Icons.favorite_border,
+                              size: 18,
+                              color: saved ? const Color(0xffb3261e) : null,
+                            ),
+                            label: Text(saved ? 'Saved' : 'Save'),
+                          ),
+                        ),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () => toggleCompare(context, ref, p),
+                            icon: Icon(
+                              comparing
+                                  ? Icons.check_box
+                                  : Icons.view_column_outlined,
+                              size: 18,
+                            ),
+                            label: Text(comparing ? 'Comparing' : 'Compare'),
+                          ),
+                        ),
+                        IconButton.outlined(
+                          tooltip: 'Copy link',
+                          onPressed: () async {
+                            await Clipboard.setData(
+                              ClipboardData(text: photoUrl(propertyRoute(p))),
+                            );
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Link copied.')),
+                              );
+                            }
+                          },
+                          icon: const Icon(Icons.share_outlined, size: 19),
+                        ),
+                      ],
+                    ),
+                    section(
+                      'Property overview',
+                      LayoutBuilder(
+                        builder: (context, box) => Wrap(
+                          children: facts.entries
+                              .map(
+                                (e) => Container(
+                                  width: box.maxWidth / 2,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 7,
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        e.key,
+                                        style: const TextStyle(
+                                          color: muted,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                      Text(
+                                        '${e.value}',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          color: ink,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                        ),
+                      ),
+                    ),
+                    section(
+                      'About this property',
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 8,
+                        children: [
+                          for (final text in paragraphs)
+                            if (text.trim().startsWith('Demo listing'))
+                              Container(
+                                padding: const EdgeInsets.all(9),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xfff1ecf9),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  text.trim(),
+                                  style: const TextStyle(
+                                    color: Color(0xff4b3577),
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              )
+                            else
+                              Text(
+                                text.trim(),
+                                style: const TextStyle(
+                                  color: Color(0xff334150),
+                                  height: 1.45,
+                                ),
+                              ),
+                        ],
+                      ),
+                    ),
+                    if (rows(p['amenities'] ?? []).isNotEmpty)
+                      section(
+                        'Amenities',
+                        Wrap(
+                          spacing: 16,
+                          runSpacing: 8,
+                          children: rows(p['amenities'])
+                              .map(
+                                (a) => Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  spacing: 5,
+                                  children: [
+                                    const Icon(
+                                      Icons.check,
+                                      size: 16,
+                                      color: Color(0xff1d7048),
+                                    ),
+                                    Text('${a['amenity']['name']}'),
+                                  ],
+                                ),
+                              )
+                              .toList(),
+                        ),
+                      ),
+                    section(
+                      'Contact the advertiser',
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 10,
+                        children: [
+                          Row(
+                            spacing: 10,
+                            children: [
+                              const CircleAvatar(
+                                backgroundColor: Color(0xffeef4f9),
+                                child: Icon(Icons.person_outline, color: navy),
+                              ),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${p['contactName'] ?? 'Advertiser'}',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    Text(
+                                      capitalised(p['listedBy']),
+                                      style: const TextStyle(
+                                        color: muted,
+                                        fontSize: 12.5,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (p['demo'] == true)
+                            Container(
+                              padding: const EdgeInsets.all(9),
+                              decoration: BoxDecoration(
+                                color: const Color(0xfff1ecf9),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: const Text(
+                                'Demo listing: phone numbers are hidden. Enquiries are delivered to the demo advertiser’s account.',
+                                style: TextStyle(
+                                  color: Color(0xff4b3577),
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          Row(
+                            children: [
+                              TextButton.icon(
+                                onPressed: () => act('report'),
+                                icon: const Icon(Icons.flag_outlined, size: 17),
+                                label: const Text('Report listing'),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (p['locality']?['city']?['name'] is String)
+                      _Similar(property: p),
+                  ],
                 ),
               ),
-            ),
-          ),
-        const SizedBox(height: 14),
-        Text('${p['title']}', style: Theme.of(context).textTheme.headlineSmall),
-        Text(
-          '${money(p['price'])}${p['purpose'] == 'RENT' ? ' / month' : ''}',
-          style: const TextStyle(
-            fontSize: 25,
-            color: navy,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        Text('${p['address'] ?? ''} · ${place(p)} ${p['pin'] ?? ''}'),
-        if (p['demo'] == true) const Text('Demonstration listing'),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: facts.entries
-              .where((e) => e.value != null && e.value != '')
-              .map((e) => Chip(label: Text('${e.key} · ${e.value}')))
-              .toList(),
-        ),
-        const SizedBox(height: 12),
-        Text(p['description'] ?? ''),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 6,
-          children: rows(p['amenities'])
-              .map((a) => Chip(label: Text(a['amenity']['name'])))
-              .toList(),
-        ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(p['contactName'] ?? 'Advertiser'),
-          subtitle: Text(readable(p['listedBy'])),
-          leading: const Icon(Icons.person_outline),
-        ),
-        Wrap(
-          spacing: 8,
-          children: [
-            if (p['demo'] != true) ...[
-              FilledButton.icon(
-                onPressed: () => act('CALL'),
-                icon: const Icon(Icons.call),
-                label: const Text('Call'),
-              ),
-              OutlinedButton(
-                onPressed: () => act('WHATSAPP'),
-                child: const Text('WhatsApp'),
-              ),
             ],
-            FilledButton(
-              onPressed: () => act('enquiries'),
-              child: const Text('Send enquiry'),
-            ),
-            OutlinedButton.icon(
-              onPressed: () => runAction(context, () async {
-                if (!signed) {
-                  openLogin(context);
-                  return;
-                }
-                await ref
-                    .read(apiProvider)
-                    .call('favourites/${p['id']}', saved ? 'DELETE' : 'PUT');
-                ref.invalidate(feed('favourites'));
-              }),
-              icon: Icon(saved ? Icons.favorite : Icons.favorite_border),
-              label: Text(saved ? 'Saved' : 'Save'),
-            ),
-            TextButton(
-              onPressed: () async {
-                await Clipboard.setData(
-                  ClipboardData(text: photoUrl(propertyRoute(p))),
-                );
-                if (context.mounted) {
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(const SnackBar(content: Text('Link copied.')));
-                }
-              },
-              child: const Text('Copy link'),
-            ),
-            TextButton(
-              onPressed: () => act('report'),
-              child: const Text('Report'),
-            ),
-          ],
+          ),
         ),
-        if (p['locality']?['city']?['name'] is String) _Similar(property: p),
+        // Primary actions stay in reach, as on the mobile website.
+        Material(
+          elevation: 6,
+          color: Colors.white,
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              child: Row(
+                spacing: 8,
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => act('CALL'),
+                      icon: const Icon(Icons.call_outlined, size: 18),
+                      label: const Text('View phone'),
+                    ),
+                  ),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () => act('enquiries'),
+                      icon: const Icon(Icons.mail_outline, size: 18),
+                      label: const Text('Send enquiry'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }
+}
+
+class _Lightbox extends StatefulWidget {
+  const _Lightbox({
+    required this.pictures,
+    required this.start,
+    required this.title,
+  });
+  final List<String> pictures;
+  final int start;
+  final String title;
+  @override
+  State<_Lightbox> createState() => _LightboxState();
+}
+
+class _LightboxState extends State<_Lightbox> {
+  late final controller = PageController(initialPage: widget.start);
+  late int index = widget.start;
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Dialog.fullscreen(
+    backgroundColor: const Color(0xff0b1620),
+    child: Scaffold(
+      backgroundColor: const Color(0xff0b1620),
+      appBar: AppBar(
+        backgroundColor: const Color(0xff0b1620),
+        foregroundColor: Colors.white,
+        title: Text(
+          '${index + 1} / ${widget.pictures.length}',
+          style: const TextStyle(color: Colors.white),
+        ),
+      ),
+      body: PageView.builder(
+        controller: controller,
+        itemCount: widget.pictures.length,
+        onPageChanged: (i) => setState(() => index = i),
+        itemBuilder: (context, i) => InteractiveViewer(
+          child: Center(
+            child: CachedNetworkImage(
+              imageUrl: photoUrl(widget.pictures[i]),
+              fit: BoxFit.contain,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _Similar extends ConsumerWidget {

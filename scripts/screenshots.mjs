@@ -15,10 +15,20 @@ const publicPages = [
   ["home", "/"],
   ["search-results", "/explore?city=Jaipur&purpose=BUY"],
   ["property-detail", "/property/serene-residences-demo"],
+  ["rent-results", "/explore?city=Jaipur&purpose=RENT"],
   ["login", "/login"],
 ];
+// Scroll through the page so lazily loaded images are fetched before a full-page capture.
+async function settle(page) {
+  await page.evaluate(async () => {
+    for (let y = 0; y < document.body.scrollHeight; y += 600) { window.scrollTo(0, y); await new Promise(r => setTimeout(r, 60)); }
+    window.scrollTo(0, 0);
+  });
+  await page.waitForLoadState("networkidle").catch(() => null);
+  await page.waitForTimeout(250);
+}
 const privatePages = {
-  customer: [["saved", "/saved"], ["customer-dashboard", "/dashboard?tab=enquiries"]],
+  customer: [["saved", "/saved"], ["customer-dashboard", "/dashboard"]],
   owner: [["owner-listings", "/dashboard"], ["owner-enquiries", "/dashboard?tab=enquiries"], ["post-property", "/post"]],
   admin: [["admin-dashboard", "/admin"], ["admin-pending", "/admin/properties?status=PENDING"], ["admin-enquiries", "/admin/enquiries"]],
 };
@@ -31,18 +41,27 @@ try {
     const page = await context.newPage();
     for (const [name, path] of publicPages) {
       await page.goto(site + path, { waitUntil: "networkidle" });
+      await settle(page);
       await page.screenshot({ path: `${out}/${name}-${width}.png`, fullPage: true });
     }
     // Compare two listings through the UI so the comparison table is populated.
     await page.goto(site + "/explore?city=Jaipur&purpose=BUY", { waitUntil: "networkidle" });
-    const toggles = page.locator(".property-card .compare-toggle button");
+    const toggles = page.locator(".compare-toggle button");
     if (await toggles.count() >= 2) {
       await page.evaluate(() => localStorage.removeItem("nivara-compare"));
       await page.reload({ waitUntil: "networkidle" });
       await toggles.nth(0).click(); await toggles.nth(1).click();
       await page.goto(site + "/compare", { waitUntil: "networkidle" });
       await page.locator("table").waitFor({ timeout: 15000 }).catch(() => null);
+      await settle(page);
       await page.screenshot({ path: `${out}/compare-${width}.png`, fullPage: true });
+    }
+    // Mobile filter bottom sheet.
+    if (width < 900) {
+      await page.goto(site + "/explore?city=Jaipur&purpose=BUY", { waitUntil: "networkidle" });
+      await page.locator(".filter-trigger button, button.filter-trigger").first().click().catch(() => null);
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: `${out}/filter-sheet-${width}.png` });
     }
     await context.close();
     if (!password) continue;
@@ -53,6 +72,7 @@ try {
       const tab = await signed.newPage();
       for (const [name, path] of pages) {
         await tab.goto(site + path, { waitUntil: "networkidle" });
+        await settle(tab);
         await tab.screenshot({ path: `${out}/${name}-${width}.png`, fullPage: true });
       }
       await signed.close();

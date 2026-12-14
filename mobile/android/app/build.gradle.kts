@@ -1,3 +1,6 @@
+import java.net.URI
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -49,4 +52,21 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+// Release builds must point at a public HTTPS API, never a developer machine.
+// The Flutter tool passes --dart-define values to Gradle as base64 in the dart-defines property.
+if (gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }) {
+    val defines = (project.findProperty("dart-defines") as String?).orEmpty()
+        .split(",").filter { it.isNotBlank() }
+        .map { String(Base64.getDecoder().decode(it)) }
+    val apiBase = defines.firstOrNull { it.startsWith("API_BASE_URL=") }?.substringAfter("=").orEmpty()
+    val host = runCatching { URI(apiBase).host }.getOrNull().orEmpty()
+    val local = host.isEmpty() || host == "localhost" || host == "10.0.2.2" ||
+        host.startsWith("127.") || host.startsWith("10.") || host.startsWith("192.168.")
+    if (!apiBase.startsWith("https://") || local) {
+        throw GradleException(
+            "Release builds need --dart-define=API_BASE_URL=https://<public API host> (got '$apiBase')."
+        )
+    }
 }

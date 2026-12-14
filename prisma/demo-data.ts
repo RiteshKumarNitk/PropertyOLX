@@ -126,6 +126,11 @@ export async function seedDemo(db: PrismaClient, auth: Auth, password: string, a
         await db.propertyApprovalHistory.create({ data: { propertyId: row.id, status: status === "SOLD" ? "APPROVED" : status, reason: l.reason ?? null, actorId: adminId, createdAt: publishedAt ?? new Date() } });
       }
     }
+    // Admin activity for the dashboard feed, added once per listing.
+    const decision = status === "SOLD" ? "APPROVED" : status;
+    if (adminId && (decision === "APPROVED" || decision === "REJECTED") && !(await db.auditLog.count({ where: { subject: row.id } }))) {
+      await db.auditLog.create({ data: { actorId: adminId, action: "listing." + decision, subject: row.id, createdAt: publishedAt ?? created } });
+    }
   }
 
   // Customer activity: favourites, recent views and enquiries with varied lead states.

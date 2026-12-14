@@ -21,7 +21,9 @@ if (values.NIVARA_ENV === "demo" && !isLocalDatabase(values.DATABASE_URL)) {
 const windows = process.platform === "win32";
 const child = spawn(windows ? command.map(a => /\s/.test(a) ? JSON.stringify(a) : a).join(" ") : command[0], windows ? [] : command.slice(1), {
   stdio: "inherit", shell: windows,
-  env: { ...process.env, ...values, NIVARA_ENV_FILE: file },
+  // Next.js also reads .env.local; pin connection variables so production values never reach a demo process.
+  env: { ...process.env, ...values, NIVARA_ENV_FILE: file,
+    ...(values.NIVARA_ENV === "demo" ? { DATABASE_URL_UNPOOLED: values.DATABASE_URL, NEON_BRANCH: "", NEON_BRANCH_ID: "" } : {}) },
 });
 child.on("exit", code => process.exit(code ?? 1));
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));

@@ -1,20 +1,17 @@
 import { z } from "zod";
 import { currentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { checkOrigin, fail, HttpError, json, limit, ok } from "@/lib/http";
+import { checkOrigin, csvCell, fail, HttpError, json, limit, ok } from "@/lib/http";
 import { cardSelect, publicDetail, publicWhere, search } from "@/lib/properties";
 import { changeListing, listingBody, ownerInclude, phone, saveListing, transitionInput } from "@/lib/listing";
 import { banner, changeMaster, masters, setting, stats } from "@/lib/admin";
-import { notify, uploadImage } from "@/lib/services";
+import { localMediaDir, localMediaName, notify, uploadImage } from "@/lib/services";
 import { Prisma, Status } from "@/generated/prisma/client";
 
 export const runtime = "nodejs";
 const leadStatus = z.enum(["NEW","CONTACTED","INTERESTED","CLOSED"]);
 const pageNumber = z.coerce.number().int().min(1).max(500).default(1);
-const csv = (v: unknown) => {
-  const value = String(v ?? "");
-  return '"' + (/^[\s]*[=+@-]|^[\t\r\n]/.test(value) ? "'" : "") + value.replaceAll('"','""') + '"';
-};
+const csv = csvCell;
 
 async function dispatch(request: Request, context: { params: Promise<{path:string[]}> }) {
   try {
@@ -33,6 +30,13 @@ async function dispatch(request: Request, context: { params: Promise<{path:strin
     }
     if (get && group === "masters" && path.length === 1) return ok(await masters());
     if (get && group === "banners" && path.length === 1) return ok(await db.banner.findMany({where:{active:true},orderBy:{position:"asc"}}));
+    if (get && group === "media" && path.length === 2) {
+      if (!localMediaName.test(id)) throw new HttpError(404,"Photo unavailable");
+      const { readFile } = await import("node:fs/promises");
+      const file = await readFile(localMediaDir + "/" + id).catch(() => null);
+      if (!file) throw new HttpError(404,"Photo unavailable");
+      return new Response(new Uint8Array(file), { headers: { "Content-Type": "image/webp", "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" } });
+    }
     if (get && group === "settings" && path.length === 1) return ok(Object.fromEntries((await db.appSetting.findMany()).map(x=>[x.key,x.value])));
     const actor = await currentUser(request.headers);
     if (!actor) throw new HttpError(401,"Sign in to continue");
@@ -45,12 +49,14 @@ async function dispatch(request: Request, context: { params: Promise<{path:strin
         await limit("contact:"+userId,15,3_600_000);
         const number = await db.$transaction(async tx=>{
           const property = await tx.property.findFirst({where:{id,...publicWhere},select:{phone:true,whatsapp:true,demo:true}});
-          if (!property || property.demo) throw new HttpError(404,"Contact details are unavailable");
-          const selected = channel === "CALL" ? property.phone : property.whatsapp || property.phone;
-          if (!selected) throw new HttpError(404,"Contact details are unavailable");
+          if (!property) throw new HttpError(404,"Contact details are unavailable");
+          const selected = property.demo ? "" : channel === "CALL" ? property.phone : property.whatsapp || property.phone;
+          if (!property.demo && !selected) throw new HttpError(404,"Contact details are unavailable");
           await tx.contactEvent.create({data:{propertyId:id,actorId:userId,channel}});
           return selected;
         },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+        // Demo listings record the contact request but never reveal a phone number.
+        if (!number) return ok({demo:true,message:"Demo listing: the advertiser’s "+(channel==="CALL"?"phone number":"WhatsApp chat")+" would open here. Your contact request was recorded."});
         const digits = number.replace(/\D/g,"");
         return ok({href:channel === "CALL" ? "tel:"+number : "https://wa.me/"+(digits.length===10 ? "91"+digits : digits)});
       }
@@ -72,12 +78,17 @@ async function dispatch(request: Request, context: { params: Promise<{path:strin
         const canonicalPhone = data.phone.replace(/^\+/,"").replace(/^91(\d{10})$/,"$1");
         const title = "New property enquiry";
         const body = property.title || "Your property";
+        const day = new Date().toISOString().slice(0,10);
+        if (await db.enquiry.findFirst({where:{propertyId:id,phone:canonicalPhone,day},select:{id:true}})) throw new HttpError(409,"You have already sent an enquiry for this property today. The advertiser will be in touch.");
         const enquiry = await db.$transaction(async tx=>{
           if (!await tx.property.findFirst({where:{id,...publicWhere},select:{id:true}})) throw new HttpError(404,"Property unavailable");
-          const lead = await tx.enquiry.create({data:{...data,phone:canonicalPhone,userId,propertyId:id,day:new Date().toISOString().slice(0,10)}});
+          const lead = await tx.enquiry.create({data:{...data,phone:canonicalPhone,userId,propertyId:id,day}});
           await tx.notification.create({data:{userId:property.ownerId,title,body}});
           return lead;
-        },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+        },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable}).catch(error=>{
+          if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new HttpError(409,"You have already sent an enquiry for this property today. The advertiser will be in touch.");
+          throw error;
+        });
         await notify(property.ownerId,title,body);
         return ok(enquiry,201);
       }
@@ -90,7 +101,7 @@ async function dispatch(request: Request, context: { params: Promise<{path:strin
       }
       if (method === "PATCH") {
         const { name, ...profile } = z.object({name:z.string().trim().min(2).max(100),phone:phone.nullable(),accountType:z.enum(["OWNER","BROKER","BUILDER"])}).parse(await json(request));
-        await db.$transaction([db.user.update({where:{id:userId},data:{name}}),db.userProfile.upsert({where:{userId},create:{userId,...profile},update:profile})]);
+        await db.$transaction(async tx=>{ await tx.user.update({where:{id:userId},data:{name}}); await tx.userProfile.upsert({where:{userId},create:{userId,...profile},update:profile}); });
         return ok(true);
       }
       if (method === "DELETE") {
@@ -99,10 +110,10 @@ async function dispatch(request: Request, context: { params: Promise<{path:strin
         await limit("delete:"+userId,5,3_600_000);
         try { await auth.api.verifyPassword({headers:request.headers,body:{password}}); }
         catch { throw new HttpError(403,"Password verification failed"); }
-        await db.$transaction([
-          db.$executeRaw`UPDATE "Enquiry" SET "userId" = NULL, "name" = 'Deleted user', "phone" = '', "message" = '', "day" = 'deleted:' || "id", "updatedAt" = now() WHERE "userId" = ${userId}`,
-          db.contactEvent.deleteMany({where:{actorId:userId}}),db.user.delete({where:{id:userId}}),
-        ]);
+        await db.$transaction(async tx=>{
+          await tx.$executeRaw`UPDATE "Enquiry" SET "userId" = NULL, "name" = 'Deleted user', "phone" = '', "message" = '', "day" = 'deleted:' || "id", "updatedAt" = now() WHERE "userId" = ${userId}`;
+          await tx.contactEvent.deleteMany({where:{actorId:userId}}); await tx.user.delete({where:{id:userId}});
+        });
         return ok(true);
       }
     }
@@ -123,6 +134,7 @@ async function dispatch(request: Request, context: { params: Promise<{path:strin
     }
     if (group === "notifications" && path.length <= 2) {
       if (!id && get) return ok(await db.notification.findMany({where:{userId},orderBy:{createdAt:"desc"},take:100}));
+      if (!id && method === "PATCH") { await db.notification.updateMany({where:{userId,read:false},data:{read:true}}); return ok(true); }
       if (id && method === "PATCH") {
         await db.notification.update({where:{id,userId},data:{read:true}}); return ok(true);
       }
@@ -147,6 +159,9 @@ async function dispatch(request: Request, context: { params: Promise<{path:strin
       if (id && action === "status" && method === "PATCH") return ok(await changeListing(actor,id,transitionInput.parse(await json(request))));
     }
 
+    if (group === "enquiries" && id === "sent" && get && path.length === 2) {
+      return ok(await db.enquiry.findMany({where:{userId},select:{id:true,message:true,status:true,createdAt:true,property:{select:{title:true,slug:true,status:true,deletedAt:true}}},orderBy:{createdAt:"desc"},skip:(pageNumber.parse(query.page)-1)*30,take:30}));
+    }
     if (group === "enquiries" && path.length <= 2) {
       const scope = {property:admin ? undefined : {ownerId:userId}};
       if (id !== "export" && id && method === "PATCH") {
@@ -183,11 +198,11 @@ async function dispatch(request: Request, context: { params: Promise<{path:strin
       if (id === "users" && action && method === "PATCH") {
         if (action === userId) throw new HttpError(422,"You cannot suspend your own account");
         const {suspended} = z.object({suspended:z.boolean()}).parse(await json(request));
-        await db.$transaction([
-          db.user.update({where:{id:action,role:{not:"ADMIN"}},data:{suspended}}),
-          db.auditLog.create({data:{actorId:userId,action:suspended?"user.suspend":"user.activate",subject:action}}),
-          ...(suspended?[db.session.deleteMany({where:{userId:action}})]:[]),
-        ]);
+        await db.$transaction(async tx=>{
+          await tx.user.update({where:{id:action,role:{not:"ADMIN"}},data:{suspended}});
+          await tx.auditLog.create({data:{actorId:userId,action:suspended?"user.suspend":"user.activate",subject:action}});
+          if (suspended) await tx.session.deleteMany({where:{userId:action}});
+        });
         return ok(true);
       }
       if (id === "masters" && action && ((!record && method==="POST") || (record && ["PATCH","DELETE"].includes(method)))) {
@@ -195,7 +210,7 @@ async function dispatch(request: Request, context: { params: Promise<{path:strin
       }
       if (id === "settings" && method === "PUT") {
         const {key,value} = setting.parse(await json(request));
-        await db.$transaction([db.appSetting.upsert({where:{key},create:{key,value},update:{value}}),db.auditLog.create({data:{actorId:userId,action:"settings.update",subject:key}})]);
+        await db.$transaction(async tx=>{ await tx.appSetting.upsert({where:{key},create:{key,value},update:{value}}); await tx.auditLog.create({data:{actorId:userId,action:"settings.update",subject:key}}); });
         return ok(true);
       }
       if (id === "banners") {
@@ -212,7 +227,7 @@ async function dispatch(request: Request, context: { params: Promise<{path:strin
       if (id === "reports" && get) return ok(await db.propertyReport.findMany({include:{property:{select:{title:true}},user:{select:{name:true}}},orderBy:[{resolved:"asc"},{createdAt:"desc"}],skip:(pageNumber.parse(query.page)-1)*30,take:30}));
       if (id === "reports" && action && method === "PATCH") {
         const {resolved} = z.object({resolved:z.boolean()}).parse(await json(request));
-        await db.$transaction([db.propertyReport.update({where:{id:action},data:{resolved}}),db.auditLog.create({data:{actorId:userId,action:"report.review",subject:action}})]);
+        await db.$transaction(async tx=>{ await tx.propertyReport.update({where:{id:action},data:{resolved}}); await tx.auditLog.create({data:{actorId:userId,action:"report.review",subject:action}}); });
         return ok(true);
       }
     }

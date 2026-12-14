@@ -9,8 +9,16 @@ export const cardSelect = {
   category: { select: { name: true, segment: true } }, furnishing: { select: { name: true } },
   locality: { select: { name: true, city: { select: { name: true } } } },
   images: { select: { url: true }, orderBy: { position: "asc" } }, publishedAt: true,
+  squareFeet: true, construction: true,
 } satisfies Prisma.PropertySelect;
-export type CardProperty = Prisma.PropertyGetPayload<{ select: typeof cardSelect }>;
+export type CardProperty = Prisma.PropertyGetPayload<{ select: typeof cardSelect }> & { excerpt?: string | null };
+const listSelect = { ...cardSelect, description: true } satisfies Prisma.PropertySelect;
+
+/** A one or two line summary for result lists; the demo disclaimer paragraph is dropped. */
+export function excerpt(description: string | null | undefined, length = 160) {
+  const first = (description ?? "").split(/\n\s*\n/)[0].trim();
+  return first.length > length ? first.slice(0, length).replace(/\s+\S*$/, "") + "…" : first;
+}
 
 const numeric = z.coerce.number().min(0).max(1e12);
 const discrete = z.coerce.number().int().min(0).max(500);
@@ -46,16 +54,17 @@ export async function search(params: Record<string, string | string[] | undefine
     latest: { publishedAt: "desc" }, priceAsc: { price: "asc" }, priceDesc: { price: "desc" },
     areaAsc: { squareFeet: "asc" }, areaDesc: { squareFeet: "desc" },
   };
-  const [items, total] = await db.$transaction([
-    db.property.findMany({ where, select: cardSelect, orderBy: [sorts[p.sort], { id: "desc" }], skip: (p.page - 1) * p.size, take: p.size }),
+  const [rows, total] = await Promise.all([
+    db.property.findMany({ where, select: listSelect, orderBy: [sorts[p.sort], { id: "desc" }], skip: (p.page - 1) * p.size, take: p.size }),
     db.property.count({ where }),
   ]);
-  return { items, total, page: p.page, size: p.size };
+  return { items: rows.map(({ description, ...item }) => ({ ...item, excerpt: excerpt(description) })), total, page: p.page, size: p.size };
 }
 
 export function publicDetail(slug: string) {
   return db.property.findFirst({ where: { ...publicWhere, OR: [{ slug }, { id: slug }] }, select: {
-    ...cardSelect, address: true, pin: true, builtUpArea: true, bedrooms: true, bathrooms: true,
+    // The street address is private: the public page shows only locality and PIN.
+    ...cardSelect, pin: true, builtUpArea: true, bedrooms: true, bathrooms: true,
     balconies: true, floor: true, totalFloors: true, facing: { select: { name: true } },
     parking: true, construction: true, age: true, maintenance: true, deposit: true,
     negotiable: true, availableAt: true, description: true, contactName: true,

@@ -2,14 +2,17 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import "../lib/load-local-env";
 import { db } from "../lib/db";
+import { isLocalDatabase } from "./env-file.mjs";
 
 const base=process.env.BETTER_AUTH_URL || "http://localhost:3000";
 const stamp=Date.now()+"-"+randomBytes(3).toString("hex");
 const password=randomBytes(24).toString("hex");
+// Each run uses its own documentation-range client address so auth rate limits do not collide with other suites.
+const clientIp="198.51.100."+(10+Math.floor(Math.random()*200));
 let ownerId:string|undefined,buyerId:string|undefined;
 async function request(path:string,method="GET",token?:string,data?:unknown,expected=200,origin?:string){
  const requestOrigin=origin??(path.startsWith("/api/auth/")&&method!=="GET"?new URL(base).origin:undefined);
- const response=await fetch(base+path,{method,headers:{
+ const response=await fetch(base+path,{method,headers:{"X-Forwarded-For":clientIp,
    ...(token?{Authorization:"Bearer "+token}:{}),...(data===undefined?{}:{"Content-Type":"application/json"}),...(requestOrigin?{Origin:requestOrigin}:{}),
  },body:data===undefined?undefined:JSON.stringify(data)});
  const content=response.headers.get("content-type")||"";
@@ -25,7 +28,8 @@ async function register(role:string){
  return {id:result.body.user.id as string,token:result.token};
 }
 async function main(){
- assert.equal(process.env.RUN_NIVARA_SMOKE,"true","Enable smoke tests only against a disposable development database");
+ assert.ok(process.env.RUN_NIVARA_SMOKE==="true"||process.env.NIVARA_ENV==="demo","Enable smoke tests only against a disposable development database");
+ assert.ok(isLocalDatabase(process.env.DATABASE_URL)||process.env.ALLOW_REMOTE_SMOKE==="true","Refusing to write test records to a non-local database");
  const adminEmail=process.env.ADMIN_EMAIL, adminPassword=process.env.ADMIN_PASSWORD;
  assert.ok(adminEmail&&adminPassword,"Admin credentials required");
  const owner=await register("owner");ownerId=owner.id;
@@ -38,7 +42,7 @@ async function main(){
  const cookie=await request("/api/auth/sign-in/email","POST",undefined,{email:"owner-"+stamp+"@example.test",password},200,base);
  const cookieHeader=cookie.cookie?.split(";")[0];
  assert.ok(cookieHeader);
- const webSession=await fetch(base+"/api/v1/profile",{headers:{Cookie:cookieHeader}});
+ const webSession=await fetch(base+"/api/v1/profile",{headers:{Cookie:cookieHeader,"X-Forwarded-For":clientIp}});
  assert.equal(webSession.status,200);
  await api("admin/dashboard","GET",buyer.token,undefined,403);
  await api("profile","GET",undefined,undefined,401);

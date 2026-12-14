@@ -19,7 +19,7 @@ export const fields = z.object({
   negotiable: z.boolean(), availableAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(s => Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0,10) === s).nullable(),
   description: z.string().trim().max(6000), contactName: z.string().trim().max(100),
   phone: z.string().trim().max(16), whatsapp: phone.nullable(), contactEmail: z.email().max(254).nullable(),
-  imageUrls: z.array(z.url()).max(12).refine(v => new Set(v).size === v.length, "Use each photo once"),
+  imageUrls: z.array(z.union([z.url(), z.string().regex(/^\/(photos|api\/v1\/media)\/(?!.*\.\.)[A-Za-z0-9._\/-]+$/, "Use photos uploaded to your account")])).max(12).refine(v => new Set(v).size === v.length, "Use each photo once"),
   amenityIds: z.array(id).max(50),
 }).partial().strict();
 const required = ["purpose","categoryId","localityId","areaUnitId","listedBy","title","address","pin","area","price","construction","description","contactName","phone"] as const;

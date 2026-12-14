@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { ArrowRight, Columns2, X } from "lucide-react";
 import { api } from "@/lib/client";
-import { human, rupees } from "@/lib/presentation";
+import { areaLabel, human, perSqft, rupees } from "@/lib/presentation";
 
 type Pick = { slug: string; title: string };
 const key = "nivara-compare";
@@ -47,7 +48,8 @@ export function CompareToggle({ slug, title }: Pick) {
 
 export function CompareTray() {
   const picks = useShortlist();
-  if (!picks.length) return null;
+  const path = usePathname();
+  if (!picks.length || path === "/compare" || path.startsWith("/admin") || path === "/post") return null;
   return <aside className="compare-tray" aria-label="Selected properties">
     <div className="compare-tray-summary"><Columns2 size={21}/><div><strong>{picks.length} of 3 selected</strong><small>{picks.length === 1 ? "Add one more to compare" : "Compare your shortlist"}</small></div></div>
     <div className="compare-picks">{picks.map(p => <span key={p.slug}>{p.title}
@@ -61,13 +63,23 @@ type Detail = {
   areaUnit: { name: string } | null; category: { name: string } | null; locality: { name: string; city: { name: string } } | null;
   furnishing: { name: string } | null; construction: string | null; listedBy: string | null; maintenance: string | null;
   parking: number | null; images: {url:string}[]; amenities: { amenity: {name:string} }[];
+  squareFeet: string | null; bathrooms: number | null; facing: { name: string } | null; demo: boolean;
+};
+// Rows where a single value is clearly "best" get highlighted: lowest price and rate, largest area.
+const best: Record<string, (p: Detail) => number | null> = {
+  "Asking price": p => p.price ? -Number(p.price) : null,
+  "Price per sq ft": p => p.price && p.squareFeet && p.purpose === "BUY" ? -Number(p.price) / Number(p.squareFeet) : null,
+  "Carpet area": p => p.squareFeet ? Number(p.squareFeet) : null,
 };
 const rows: [string, (p: Detail) => string | number | null | undefined][] = [
   ["Asking price", p => p.price ? rupees(p.price) + (p.purpose === "RENT" ? " / month" : "") : null],
   ["Location", p => p.locality && p.locality.name + ", " + p.locality.city.name],
   ["Property type", p => p.category?.name],
   ["Configuration", p => p.bhk ? p.bhk + " BHK" : null],
-  ["Carpet area", p => p.area && p.area + " " + (p.areaUnit?.name ?? "")],
+  ["Price per sq ft", p => p.purpose === "BUY" ? perSqft(p.price, p.squareFeet) : null],
+  ["Carpet area", p => areaLabel(p.area, p.areaUnit?.name)],
+  ["Bathrooms", p => p.bathrooms],
+  ["Facing", p => p.facing?.name],
   ["Furnishing", p => p.furnishing?.name],
   ["Construction", p => p.construction && human(p.construction)],
   ["Listed by", p => p.listedBy && human(p.listedBy)],
@@ -103,10 +115,16 @@ export function Comparison() {
           <div><Link href={"/property/" + encodeURIComponent(p.slug)}>{p.title}</Link><button type="button" aria-label={"Remove " + p.title} onClick={() => persist(picks.filter(x => x.slug !== p.slug))}><X size={16}/></button></div>
         </th>;
       })}</tr></thead><tbody>
-        {rows.map(([label, value]) => <tr key={label}><th scope="row">{label}</th>{picks.map(p => {
-          const item = state.items[p.slug];
-          return <td key={p.slug}>{item ? value(item) ?? "—" : "—"}</td>;
-        })}</tr>)}
+        {rows.map(([label, value]) => {
+          const scores = picks.map(p => { const item = state.items[p.slug]; return item && best[label] ? best[label](item) : null; });
+          const valid = scores.filter((v): v is number => v != null);
+          const top = valid.length > 1 && new Set(valid).size > 1 ? Math.max(...valid) : null;
+          return <tr key={label}><th scope="row">{label}</th>{picks.map((p, i) => {
+            const item = state.items[p.slug];
+            const winner = top != null && scores[i] === top;
+            return <td key={p.slug} className={winner ? "best" : undefined}>{item ? value(item) ?? "—" : "—"}{winner && <span className="best-tag">{label === "Carpet area" ? "Largest" : "Lowest"}</span>}</td>;
+          })}</tr>;
+        })}
       </tbody></table>
     </div>
     {picks.length < 3 && <Link className="btn btn-outline compare-add" href="/explore">Add another property <ArrowRight size={16}/></Link>}
