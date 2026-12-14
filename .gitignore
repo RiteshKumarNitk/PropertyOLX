@@ -1,0 +1,11 @@
+node_modules/
+.next/
+generated/
+.env*
+!.env.example
+*.tsbuildinfo
+.pg-dev/
+.failed-node-modules/
+.neon
+test-results/
+.demo-credentials*

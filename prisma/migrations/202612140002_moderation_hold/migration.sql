@@ -1,0 +1,1 @@
+ALTER TABLE "Property" ADD COLUMN "moderationHold" BOOLEAN NOT NULL DEFAULT false;

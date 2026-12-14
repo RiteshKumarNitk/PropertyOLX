@@ -1,0 +1,406 @@
+generator client {
+  provider = "prisma-client"
+  output = "../generated/prisma"
+}
+datasource db {
+  provider = "postgresql"
+}
+enum Status {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+  UNPUBLISHED
+  SOLD
+  RENTED
+}
+enum Purpose {
+  BUY
+  RENT
+}
+enum Segment {
+  RESIDENTIAL
+  COMMERCIAL
+}
+enum LeadStatus {
+  NEW
+  CONTACTED
+  INTERESTED
+  CLOSED
+}
+model User {
+  id String @id
+  name String
+  email String @unique
+  emailVerified Boolean @default(false)
+  image String?
+  role String @default("USER")
+  suspended Boolean @default(false)
+  sessions Session[]
+  accounts Account[]
+  profile UserProfile?
+  properties Property[]
+  favourites Favourite[]
+  views RecentlyViewed[]
+  enquiries Enquiry[]
+  reports PropertyReport[]
+  notifications Notification[]
+  devices Device[]
+  uploads Upload[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Session {
+  id String @id
+  token String @unique
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  userId String
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  @@index([userId])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Account {
+  id String @id
+  accountId String
+  providerId String
+  userId String
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  accessToken String?
+  refreshToken String?
+  idToken String?
+  accessTokenExpiresAt DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope String?
+  password String?
+  @@unique([providerId,accountId])
+  @@index([userId])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Verification {
+  id String @id
+  identifier String
+  value String
+  expiresAt DateTime
+  @@index([identifier])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model RateLimit {
+  id String @id
+  key String @unique
+  count Int
+  lastRequest BigInt
+}
+
+model UserProfile {
+  userId String @id
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  phone String?
+  accountType String @default("OWNER")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model State {
+  id String @id @default(cuid())
+  name String @unique
+  cities City[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model City {
+  id String @id @default(cuid())
+  name String
+  stateId String
+  state State @relation(fields:[stateId], references:[id])
+  localities Locality[]
+  @@unique([stateId,name])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Locality {
+  id String @id @default(cuid())
+  name String
+  cityId String
+  city City @relation(fields:[cityId], references:[id])
+  properties Property[]
+  @@unique([cityId,name])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model PropertyCategory {
+  id String @id @default(cuid())
+  name String @unique
+  segment Segment
+  hasRooms Boolean @default(true)
+  properties Property[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Amenity {
+  id String @id @default(cuid())
+  name String @unique
+  properties PropertyAmenity[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Facing {
+  id String @id @default(cuid())
+  name String @unique
+  properties Property[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Furnishing {
+  id String @id @default(cuid())
+  name String @unique
+  properties Property[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model AreaUnit {
+  id String @id @default(cuid())
+  name String @unique
+  sqftFactor Decimal @db.Decimal(14,6)
+  properties Property[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Property {
+  id String @id @default(cuid())
+  slug String @unique
+  ownerId String
+  owner User @relation(fields:[ownerId], references:[id], onDelete:Cascade)
+  purpose Purpose?
+  status Status @default(DRAFT)
+  categoryId String?
+  category PropertyCategory? @relation(fields:[categoryId], references:[id])
+  localityId String?
+  locality Locality? @relation(fields:[localityId], references:[id])
+  furnishingId String?
+  furnishing Furnishing? @relation(fields:[furnishingId], references:[id])
+  facingId String?
+  facing Facing? @relation(fields:[facingId], references:[id])
+  areaUnitId String?
+  areaUnit AreaUnit? @relation(fields:[areaUnitId], references:[id])
+  listedBy String?
+  title String?
+  project String?
+  address String?
+  pin String?
+  latitude Float?
+  longitude Float?
+  bhk Int?
+  bedrooms Int?
+  bathrooms Int?
+  balconies Int?
+  area Decimal? @db.Decimal(14,2)
+  squareFeet Decimal? @db.Decimal(16,2)
+  builtUpArea Decimal? @db.Decimal(14,2)
+  floor Int?
+  totalFloors Int?
+  parking Int?
+  construction String?
+  age Int?
+  price Decimal? @db.Decimal(16,2)
+  deposit Decimal? @db.Decimal(16,2)
+  maintenance Decimal? @db.Decimal(16,2)
+  negotiable Boolean @default(false)
+  availableAt DateTime?
+  description String?
+  contactName String?
+  phone String?
+  whatsapp String?
+  contactEmail String?
+  featured Boolean @default(false)
+  moderationHold Boolean @default(false)
+  demo Boolean @default(false)
+  rejectionReason String?
+  publishedAt DateTime?
+  deletedAt DateTime?
+  images PropertyImage[]
+  amenities PropertyAmenity[]
+  favourites Favourite[]
+  views RecentlyViewed[]
+  enquiries Enquiry[]
+  reports PropertyReport[]
+  history PropertyApprovalHistory[]
+  contacts ContactEvent[]
+  @@index([status,deletedAt,publishedAt])
+  @@index([status,purpose,price])
+  @@index([ownerId,deletedAt])
+  @@index([localityId,status])
+  @@index([categoryId,status])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model PropertyImage {
+  id String @id @default(cuid())
+  propertyId String
+  property Property @relation(fields:[propertyId], references:[id], onDelete:Cascade)
+  url String
+  position Int
+  @@unique([propertyId,position])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model PropertyAmenity {
+  propertyId String
+  property Property @relation(fields:[propertyId], references:[id], onDelete:Cascade)
+  amenityId String
+  amenity Amenity @relation(fields:[amenityId], references:[id])
+  @@id([propertyId,amenityId])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Favourite {
+  userId String
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  propertyId String
+  property Property @relation(fields:[propertyId], references:[id], onDelete:Cascade)
+  @@id([userId,propertyId])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model RecentlyViewed {
+  userId String
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  propertyId String
+  property Property @relation(fields:[propertyId], references:[id], onDelete:Cascade)
+  @@id([userId,propertyId])
+  @@index([userId,updatedAt])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Enquiry {
+  id String @id @default(cuid())
+  propertyId String
+  property Property @relation(fields:[propertyId], references:[id], onDelete:Cascade)
+  userId String?
+  user User? @relation(fields:[userId], references:[id], onDelete:SetNull)
+  name String
+  phone String
+  message String
+  source String
+  status LeadStatus @default(NEW)
+  day String
+  @@unique([propertyId,phone,day])
+  @@index([propertyId,status,createdAt])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model PropertyReport {
+  id String @id @default(cuid())
+  propertyId String
+  property Property @relation(fields:[propertyId], references:[id], onDelete:Cascade)
+  userId String
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  reason String
+  resolved Boolean @default(false)
+  @@unique([propertyId,userId])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model PropertyApprovalHistory {
+  id String @id @default(cuid())
+  propertyId String
+  property Property @relation(fields:[propertyId], references:[id], onDelete:Cascade)
+  actorId String
+  status Status
+  reason String?
+  @@index([propertyId,createdAt])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Banner {
+  id String @id @default(cuid())
+  title String
+  imageUrl String
+  href String
+  position Int @default(0)
+  active Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Notification {
+  id String @id @default(cuid())
+  userId String
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  title String
+  body String
+  read Boolean @default(false)
+  @@index([userId,createdAt])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model AppSetting {
+  key String @id
+  value String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model AuditLog {
+  id String @id @default(cuid())
+  actorId String
+  action String
+  subject String
+  @@index([createdAt])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ContactEvent {
+  id String @id @default(cuid())
+  propertyId String
+  property Property @relation(fields:[propertyId], references:[id], onDelete:Cascade)
+  actorId String
+  channel String
+  @@index([actorId,createdAt])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Upload {
+  url String @id
+  publicId String @unique
+  userId String
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Device {
+  token String @id
+  userId String
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  @@index([userId])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}

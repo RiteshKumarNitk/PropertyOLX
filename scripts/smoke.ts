@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import "../lib/load-local-env";
+import { db } from "../lib/db";
+
+const base=process.env.BETTER_AUTH_URL || "http://localhost:3000";
+const stamp=Date.now()+"-"+randomBytes(3).toString("hex");
+const password=randomBytes(24).toString("hex");
+let ownerId:string|undefined,buyerId:string|undefined;
+async function request(path:string,method="GET",token?:string,data?:unknown,expected=200,origin?:string){
+ const requestOrigin=origin??(path.startsWith("/api/auth/")&&method!=="GET"?new URL(base).origin:undefined);
+ const response=await fetch(base+path,{method,headers:{
+   ...(token?{Authorization:"Bearer "+token}:{}),...(data===undefined?{}:{"Content-Type":"application/json"}),...(requestOrigin?{Origin:requestOrigin}:{}),
+ },body:data===undefined?undefined:JSON.stringify(data)});
+ const content=response.headers.get("content-type")||"";
+ const body=content.includes("application/json")?await response.json():await response.text();
+ assert.equal(response.status,expected,method+" "+path+" → "+JSON.stringify(body).slice(0,350));
+ return {body,token:response.headers.get("set-auth-token"),cookie:response.headers.get("set-cookie")};
+}
+const api=(path:string,method?:string,token?:string,data?:unknown,expected?:number,origin?:string)=>request("/api/v1/"+path,method,token,data,expected,origin);
+async function register(role:string){
+ const result=await request("/api/auth/sign-up/email","POST",undefined,{name:"QA "+role,email:role+"-"+stamp+"@example.test",password});
+ assert.ok(result.token);
+ assert.ok(result.cookie);
+ return {id:result.body.user.id as string,token:result.token};
+}
+async function main(){
+ assert.equal(process.env.RUN_NIVARA_SMOKE,"true","Enable smoke tests only against a disposable development database");
+ const adminEmail=process.env.ADMIN_EMAIL, adminPassword=process.env.ADMIN_PASSWORD;
+ assert.ok(adminEmail&&adminPassword,"Admin credentials required");
+ const owner=await register("owner");ownerId=owner.id;
+ const buyer=await register("buyer");buyerId=buyer.id;
+ const admin=await request("/api/auth/sign-in/email","POST",undefined,{email:adminEmail,password:adminPassword});
+ assert.ok(admin.token);
+ const {token:staff}=admin;
+ const {body:profile}=await api("profile","GET",owner.token);
+ assert.equal(profile.data.id,owner.id);
+ const cookie=await request("/api/auth/sign-in/email","POST",undefined,{email:"owner-"+stamp+"@example.test",password},200,base);
+ const cookieHeader=cookie.cookie?.split(";")[0];
+ assert.ok(cookieHeader);
+ const webSession=await fetch(base+"/api/v1/profile",{headers:{Cookie:cookieHeader}});
+ assert.equal(webSession.status,200);
+ await api("admin/dashboard","GET",buyer.token,undefined,403);
+ await api("profile","GET",undefined,undefined,401);
+ await api("profile","PATCH",owner.token,{name:"Blocked",phone:null,accountType:"OWNER"},403,"https://example.test");
+ await api("profile","PATCH",owner.token,{name:"QA Owner",phone:"9876512345",accountType:"OWNER"});
+ const {body:master}=await api("masters");
+ const category=master.data.categories.find((x:{name:string})=>x.name==="Residential Plot");
+ const locality=master.data.localities.find((x:{name:string})=>x.name==="Jagatpura");
+ assert.ok(category&&locality);
+ const {body:draft}=await api("listings","POST",owner.token,{purpose:"BUY",imageUrls:[],amenityIds:[]},201);
+ const id=draft.data.id;
+ let slug=draft.data.slug;
+ assert.equal(draft.data.status,"DRAFT");
+ await api("properties/"+slug,"GET",undefined,undefined,404);
+ await api("listings/"+id,"PATCH",buyer.token,{title:"Wrong owner"},404);
+ await api("listings/"+id,"PATCH",owner.token,{submit:true},422);
+ const photo="/photos/plot.jpg";
+ // Fixture represents an image already stored by the verified uploader. Cloudinary transport is tested separately.
+ const url=base+photo+"?fixture="+stamp;
+ await db.upload.create({data:{url,publicId:"qa-"+stamp,userId:owner.id}});
+ const body={title:"QA Garden Plot "+stamp,categoryId:category.id,localityId:locality.id,areaUnitId:"sqft",listedBy:"OWNER",address:"Development-only test address",pin:"302017",area:1300,price:4200000,
+  construction:"READY",description:"Synthetic listing for automated integration checks.",contactName:"QA Owner",phone:"9876512345",whatsapp:"9876512345",imageUrls:[url],submit:true};
+ await api("listings/"+id,"PATCH",owner.token,{...body,imageUrls:[base+"/photos/hero.jpg"]},422);
+ const submitted=await api("listings/"+id,"PATCH",owner.token,body);
+ slug=submitted.body.data.slug;
+ assert.match(slug,/^qa-garden-plot-/);
+ assert.equal(submitted.body.data.status,"PENDING");
+ await api("properties/"+slug,"GET",undefined,undefined,404);
+ await api("listings/"+id+"/status","PATCH",owner.token,{status:"APPROVED"},409);
+ const rejection=await api("listings/"+id+"/status","PATCH",staff,{status:"REJECTED",reason:"Confirm dimensions"});
+ assert.equal(rejection.body.data.status,"REJECTED");
+ await api("listings/"+id,"PATCH",owner.token,{submit:true});
+ await api("listings/"+id+"/status","PATCH",staff,{status:"APPROVED"});
+ const found=await api("properties?city=Jaipur&locality=Jagatpura&minPrice=4200000&maxPrice=4200000&minArea=1300&sort=areaAsc&q="+encodeURIComponent(stamp));
+ assert.equal(found.body.data.total,1);
+ const detail=await api("properties/"+slug);
+ assert.ok(!("phone" in detail.body.data));
+ assert.ok(!("whatsapp" in detail.body.data));
+ await api("favourites/"+id,"PUT",buyer.token);
+ await api("favourites/"+id,"PUT",buyer.token);
+ assert.equal((await api("favourites","GET",buyer.token)).body.data.length,1);
+ await api("properties/"+id+"/view","POST",buyer.token);
+ assert.equal((await api("views","GET",buyer.token)).body.data[0].id,id);
+ const contact=await api("properties/"+id+"/contact","POST",buyer.token,{channel:"WHATSAPP"});
+ assert.equal(contact.body.data.href,"https://wa.me/919876512345");
+ assert.equal(await db.contactEvent.count({where:{propertyId:id,actorId:buyer.id}}),1);
+ const payload={name:"QA Buyer",phone:"9812345678",message:"When can I see this plot?"};
+ const lead=await api("properties/"+id+"/enquiries","POST",buyer.token,payload,201);
+ await api("properties/"+id+"/enquiries","POST",buyer.token,{...payload,phone:"+919812345678"},409);
+ assert.equal((await api("enquiries","GET",buyer.token)).body.data.length,0);
+ await api("enquiries/"+lead.body.data.id,"PATCH",buyer.token,{status:"CONTACTED"},404);
+ await api("enquiries/"+lead.body.data.id,"PATCH",owner.token,{status:"CONTACTED"});
+ assert.match((await api("enquiries/export?property="+id,"GET",staff)).body,/CONTACTED/);
+ const notices=await api("notifications","GET",owner.token);
+ assert.ok(notices.body.data.some((n:{title:string})=>n.title==="New property enquiry"));
+ await api("properties/"+id+"/report","POST",buyer.token,{reason:"Development test report"},201);
+ const reports=await api("admin/reports","GET",staff);
+ const report=reports.body.data.find((r:{propertyId:string})=>r.propertyId===id);
+ await api("admin/reports/"+report.id,"PATCH",staff,{resolved:true});
+ const summary=await api("admin/dashboard","GET",staff);
+ assert.ok(summary.body.data.active>=1);
+ const amenity=await api("admin/masters/amenities","POST",staff,{name:"QA "+stamp});
+ await api("admin/masters/amenities/"+amenity.body.data.id,"PATCH",staff,{name:"QA edited "+stamp});
+ await api("admin/masters/amenities/"+amenity.body.data.id,"DELETE",staff);
+ await api("listings/"+id,"PATCH",owner.token,{title:"QA revised property "+stamp});
+ await api("properties/"+slug,"GET",undefined,undefined,404);
+ await api("listings/"+id+"/status","PATCH",staff,{status:"APPROVED"});
+ await api("listings/"+id+"/status","PATCH",owner.token,{status:"UNPUBLISHED"});
+ await api("properties/"+slug,"GET",undefined,undefined,404);
+ await api("listings/"+id+"/status","PATCH",owner.token,{status:"APPROVED"});
+ await api("listings/"+id+"/status","PATCH",staff,{status:"UNPUBLISHED"});
+ await api("listings/"+id+"/status","PATCH",owner.token,{status:"APPROVED"},403);
+ await api("listings/"+id+"/status","PATCH",staff,{status:"APPROVED"});
+ await api("listings/"+id+"/status","PATCH",owner.token,{status:"SOLD"});
+ await api("properties/"+slug,"GET",undefined,undefined,404);
+ await api("admin/users/"+buyer.id,"PATCH",staff,{suspended:true});
+ await api("profile","GET",buyer.token,undefined,401);
+ await api("admin/users/"+buyer.id,"PATCH",staff,{suspended:false});
+ const fresh=await request("/api/auth/sign-in/email","POST",undefined,{email:"buyer-"+stamp+"@example.test",password});
+ assert.ok(fresh.token);
+ await api("profile","DELETE",fresh.token,{password:"invalid-password"},403);
+ await api("profile","DELETE",fresh.token,{password});
+ await api("profile","GET",fresh.token,undefined,401);
+ assert.equal(await db.contactEvent.count({where:{actorId:buyer.id}}),0);
+ await api("listings/"+id,"DELETE",owner.token);
+ assert.equal((await api("listings","GET",owner.token)).body.data.length,0);
+ console.log("Passed marketplace API smoke workflow.");
+}
+main().catch(error=>{console.error(error);process.exitCode=1;}).finally(async()=>{
+ await db.user.deleteMany({where:{id:{in:[ownerId,buyerId].filter((id):id is string=>!!id)}}}).catch(()=>null);
+ await db.$disconnect();
+});
