@@ -11,11 +11,12 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 const _definedApiBase = String.fromEnvironment('API_BASE_URL');
 
-/// The API server. Debug builds default to the Android emulator's host loopback;
-/// release builds have no default and must be built with an HTTPS API_BASE_URL.
-final String apiBase = _definedApiBase.isNotEmpty
-    ? _definedApiBase
-    : (kReleaseMode ? '' : 'http://10.0.2.2:3000');
+/// The live Nivara website, whose REST API the app uses by default.
+const liveSite = 'https://property99.vercel.app';
+
+/// The API server: the live website unless a build passes
+/// --dart-define=API_BASE_URL=... (for example http://10.0.2.2:3300 for the local demo on an emulator).
+final String apiBase = _definedApiBase.isNotEmpty ? _definedApiBase : liveSite;
 
 /// Why this build cannot talk to the API, or null when it is configured correctly.
 String? get configurationProblem {

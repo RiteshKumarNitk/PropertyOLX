@@ -37,7 +37,7 @@ export default async function Admin(){
   </div>
   <div className="admin-columns">
    <section className="panel"><div className="panel-head"><h2>Latest enquiries</h2><Link className="text-link" href="/admin/enquiries">All enquiries</Link></div>
-    {leads.length===0?<p className="muted">No enquiries yet.</p>:<table className="data-table"><thead><tr><th>Lead</th><th>Property</th><th>Status</th><th>Date</th></tr></thead><tbody>{leads.map(e=><tr key={e.id}><td>{e.name}</td><td>{e.property.title}</td><td><span className={"pill pill-"+statusTone[e.status]}>{human(e.status)}</span></td><td>{shortDate(e.createdAt)}</td></tr>)}</tbody></table>}
+    {leads.length===0?<p className="muted">No enquiries yet.</p>:<div className="table-scroll"><table className="data-table"><thead><tr><th>Lead</th><th>Property</th><th>Status</th><th>Date</th></tr></thead><tbody>{leads.map(e=><tr key={e.id}><td>{e.name}</td><td>{e.property.title}</td><td><span className={"pill pill-"+statusTone[e.status]}>{human(e.status)}</span></td><td>{shortDate(e.createdAt)}</td></tr>)}</tbody></table></div>}
    </section>
    <section className="panel"><h2>Recent admin activity</h2>{s.activity.length===0?<p className="muted">Moderation and settings changes will appear here.</p>:<ul className="activity">{s.activity.map(a=><li key={a.id}><span>{activityLabel(a.action)}{subjects.get(a.subject)&&<>: <Link className="text-link" href={"/admin/properties?id="+a.subject}>{subjects.get(a.subject)}</Link></>}</span><small>{timeAgo(a.createdAt)}</small></li>)}</ul>}</section>
   </div>

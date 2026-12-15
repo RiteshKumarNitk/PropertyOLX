@@ -15,5 +15,11 @@ for (const user of users) {
     await tx.user.delete({ where: { id: user.id } });
   });
 }
-console.log(`Removed ${users.length} test accounts and ${listings.count} test listings.`);
+// Leads left by deleted test accounts and the security suite, and admin log entries that point at removed users.
+const leads = await db.enquiry.deleteMany({ where: { OR: [{ name: "Deleted user" }, { message: { contains: "please ignore" } }] } });
+const userIds = new Set((await db.user.findMany({ select: { id: true } })).map(u => u.id));
+const stale = (await db.auditLog.findMany({ where: { action: { in: ["user.suspend", "user.activate"] } }, select: { id: true, subject: true } })).filter(a => !userIds.has(a.subject));
+const masters = await db.auditLog.deleteMany({ where: { action: { startsWith: "master.amenities" } } });
+await db.auditLog.deleteMany({ where: { id: { in: stale.map(a => a.id) } } });
+console.log(`Removed ${users.length} test accounts, ${listings.count} test listings, ${leads.count} test enquiries and ${stale.length + masters.count} test log entries.`);
 await db.$disconnect();

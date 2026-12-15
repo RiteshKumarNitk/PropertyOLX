@@ -55,12 +55,15 @@ flutter {
 }
 
 // Release builds must point at a public HTTPS API, never a developer machine.
+// Keep the default below in step with liveSite in lib/api.dart.
 // The Flutter tool passes --dart-define values to Gradle as base64 in the dart-defines property.
 if (gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }) {
     val defines = (project.findProperty("dart-defines") as String?).orEmpty()
         .split(",").filter { it.isNotBlank() }
         .map { String(Base64.getDecoder().decode(it)) }
-    val apiBase = defines.firstOrNull { it.startsWith("API_BASE_URL=") }?.substringAfter("=").orEmpty()
+    // No API_BASE_URL means the app's built-in default, the live website.
+    val apiBase = defines.firstOrNull { it.startsWith("API_BASE_URL=") }?.substringAfter("=")
+        ?: "https://property99.vercel.app"
     val host = runCatching { URI(apiBase).host }.getOrNull().orEmpty()
     val local = host.isEmpty() || host == "localhost" || host == "10.0.2.2" ||
         host.startsWith("127.") || host.startsWith("10.") || host.startsWith("192.168.")

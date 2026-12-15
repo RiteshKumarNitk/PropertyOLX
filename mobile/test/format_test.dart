@@ -45,10 +45,9 @@ void main() {
     );
   });
 
-  test('emulator builds send the host machine origin for sign-in', () {
-    // Debug test builds default to http://10.0.2.2:3000.
-    expect(apiBase, 'http://10.0.2.2:3000');
-    expect(requestOrigin, 'http://localhost:3000');
+  test('builds default to the live website and send its origin for sign-in', () {
+    expect(apiBase, liveSite);
+    expect(requestOrigin, liveSite);
     expect(configurationProblem, isNull);
     expect(isLocalHost('10.0.2.2'), isTrue);
     expect(isLocalHost('api.nivara.in'), isFalse);

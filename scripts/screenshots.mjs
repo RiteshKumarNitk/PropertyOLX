@@ -37,7 +37,9 @@ const accounts = { customer: "customer@nivara-demo.test", owner: "owner@nivara-d
 const browser = await chromium.launch({ executablePath: chrome, headless: true });
 try {
   for (const width of widths) {
-    const context = await browser.newContext({ viewport: { width, height: width < 800 ? 844 : 900 }, deviceScaleFactor: 1 });
+    // Each width signs in three times; a distinct client address keeps it under the sign-in rate limit.
+    const clientIp = { "X-Forwarded-For": "198.51.100." + (20 + widths.indexOf(width)) };
+    const context = await browser.newContext({ viewport: { width, height: width < 800 ? 844 : 900 }, deviceScaleFactor: 1, extraHTTPHeaders: clientIp });
     const page = await context.newPage();
     for (const [name, path] of publicPages) {
       await page.goto(site + path, { waitUntil: "networkidle" });
@@ -66,7 +68,7 @@ try {
     await context.close();
     if (!password) continue;
     for (const [role, pages] of Object.entries(privatePages)) {
-      const signed = await browser.newContext({ viewport: { width, height: width < 800 ? 844 : 900 } });
+      const signed = await browser.newContext({ viewport: { width, height: width < 800 ? 844 : 900 }, extraHTTPHeaders: clientIp });
       const response = await signed.request.post(site + "/api/auth/sign-in/email", { data: { email: accounts[role], password }, headers: { Origin: site } });
       if (!response.ok()) { console.error("Sign-in failed for " + role + ": " + response.status()); await signed.close(); continue; }
       const tab = await signed.newPage();

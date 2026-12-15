@@ -24,7 +24,9 @@ if (!password) { console.error("DEMO_ACCOUNT_PASSWORD missing from .env.demo"); 
 mkdirSync(shots, { recursive: true });
 
 const browser = await chromium.launch({ executablePath: chrome, headless: !process.env.E2E_HEADED });
-const newContext = (width = 1440) => browser.newContext({ viewport: { width, height: width < 800 ? 844 : 900 }, extraHTTPHeaders: { "X-Forwarded-For": ip } });
+// Each context gets its own test address so repeated sign-ins never share one rate-limit bucket.
+let contexts = 0;
+const newContext = (width = 1440) => browser.newContext({ viewport: { width, height: width < 800 ? 844 : 900 }, extraHTTPHeaders: { "X-Forwarded-For": ip.replace(/\d+$/, n => String((Number(n) + ++contexts) % 250 + 1)) } });
 
 async function step(name, page, fn) {
   const started = Date.now();
@@ -297,6 +299,15 @@ try {
       await signIn(p, "owner@nivara-demo.test");
       const issues = [];
       for (const path of privatePages) { await p.goto(site + path); const o2 = await overflow(p); if (o2) issues.push(path + " " + o2); }
+      expect(!issues.length, issues.join("; "));
+    });
+    await step(`Layout ${width}px: no horizontal overflow on admin pages`, p, async () => {
+      await p.context().clearCookies();
+      await signIn(p, process.env.ADMIN_EMAIL, process.env.ADMIN_PASSWORD);
+      const issues = [];
+      for (const path of ["/admin", "/admin/properties", "/admin/properties?status=PENDING", "/admin/users", "/admin/enquiries", "/admin/reports", "/admin/masters", "/admin/settings"]) {
+        await p.goto(site + path); const o2 = await overflow(p); if (o2) issues.push(path + " " + o2);
+      }
       expect(!issues.length, issues.join("; "));
     });
     if (width < 900) await step(`Layout ${width}px: mobile filter sheet applies filters`, p, async () => {

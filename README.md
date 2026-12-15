@@ -16,11 +16,11 @@ Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET to enabl
 
 ## Flutter
 
-Run `flutter pub get` from mobile. For an Android emulator use `flutter run --dart-define=API_BASE_URL=http://10.0.2.2:3000`. Point physical devices and iOS at a reachable HTTPS development API. If the client reaches the server through a different host alias, set AUTH_ORIGIN to the exact BETTER_AUTH_URL origin. Use the platform installation and signing workflows for release builds. Native Flutter uses a signed Better Auth bearer session and stores it in secure storage.
+Run `flutter pub get` from mobile. The app uses the live website (https://property99.vercel.app) by default, so `flutter run` and release builds need no extra flags. To work against a local server on an Android emulator use `flutter run --dart-define=API_BASE_URL=http://10.0.2.2:3000` (3300 for the local demo). If the client reaches the server through a different host alias, set AUTH_ORIGIN to the exact BETTER_AUTH_URL origin. Use the platform installation and signing workflows for release builds. Native Flutter uses a signed Better Auth bearer session and stores it in secure storage.
 
 For push, register the Android and iOS app IDs with Firebase, enable iOS Push Notifications and Remote Notifications in Xcode, and upload an APNs key to Firebase for iOS. Set FIREBASE_SERVICE_ACCOUNT_JSON on the server. Provide build defines ENABLE_FCM=true, FIREBASE_API_KEY, FIREBASE_APP_ID, FIREBASE_SENDER_ID and FIREBASE_PROJECT_ID for the respective app. In-app notifications are available independently.
 
-For a signed Android app bundle, set NIVARA_ANDROID_KEYSTORE to the upload keystore path and set NIVARA_ANDROID_STORE_PASSWORD, NIVARA_ANDROID_KEY_ALIAS and NIVARA_ANDROID_KEY_PASSWORD in the release environment. Run `flutter build appbundle --dart-define=API_BASE_URL=<production HTTPS origin>`. For iOS configure the Apple team, provisioning and entitlements in Xcode before building the release archive.
+For a signed Android app bundle, set NIVARA_ANDROID_KEYSTORE to the upload keystore path and set NIVARA_ANDROID_STORE_PASSWORD, NIVARA_ANDROID_KEY_ALIAS and NIVARA_ANDROID_KEY_PASSWORD in the release environment. Run `flutter build appbundle` (it targets the live website; pass --dart-define=API_BASE_URL=https://... only for another HTTPS host). For iOS configure the Apple team, provisioning and entitlements in Xcode before building the release archive.
 
 Provider references are [Firebase Cloud Messaging for Flutter](https://firebase.google.com/docs/cloud-messaging/flutter/get-started), [Cloudinary uploads](https://cloudinary.com/documentation/image_upload_api_reference) and [Neon pooling](https://neon.com/docs/connect/connection-pooling).
 

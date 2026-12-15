@@ -317,7 +317,7 @@ legend{font-weight:650;font-size:13px;margin-bottom:7px;padding:0}
 .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
 .toolbar input:not([type=date]){min-width:240px}
 .toolbar label select,.toolbar label input{margin-top:3px}
-.table-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius)}
+.table-scroll{position:relative;overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius)}
 .data-table{width:100%;border-collapse:collapse;font-size:13px}
 .data-table th{background:var(--bg);text-align:left;font-weight:650;color:var(--ink-2);font-size:12px;text-transform:uppercase;letter-spacing:.03em}
 .data-table th,.data-table td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
@@ -328,6 +328,7 @@ legend{font-weight:650;font-size:13px;margin-bottom:7px;padding:0}
 .activity li{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:13.5px}
 .activity li:last-child{border-bottom:0}
 .admin-columns{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;margin-bottom:16px}
+.admin-columns>*{min-width:0}
 .queue{display:grid;gap:8px}
 .queue-item{display:flex;gap:12px;align-items:center;padding:8px;border:1px solid var(--line);border-radius:var(--radius)}
 .queue-item .record-thumb{width:84px}
