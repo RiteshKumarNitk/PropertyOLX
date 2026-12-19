@@ -75,7 +75,36 @@ async function main(){
  const rejection=await api("listings/"+id+"/status","PATCH",staff,{status:"REJECTED",reason:"Confirm dimensions"});
  assert.equal(rejection.body.data.status,"REJECTED");
  await api("listings/"+id,"PATCH",owner.token,{submit:true});
+
+ // Saved searches: a buyer saves matching filters before approval and is alerted once it goes live.
+ const searchQuery="purpose=BUY&locality=Jagatpura&minPrice=4000000&maxPrice=4500000&page=3&sort=priceAsc";
+ const {body:savedSearch}=await api("saved-searches","POST",buyer.token,{query:searchQuery},201);
+ assert.equal(savedSearch.data.query,"locality=Jagatpura&purpose=BUY&minPrice=4000000&maxPrice=4500000");
+ assert.match(savedSearch.data.name,/For sale · Jagatpura/);
+ assert.equal((await api("saved-searches","POST",buyer.token,{query:searchQuery})).body.data.id,savedSearch.data.id,"Saving the same filters twice returns the existing search");
+ const {body:ownSearch}=await api("saved-searches","POST",owner.token,{query:"locality=Jagatpura"},201);
+ await api("saved-searches","POST",buyer.token,{query:"bhk=abc"},422);
+ await api("saved-searches/"+savedSearch.data.id,"PATCH",owner.token,{alerts:false},404);
+ await api("saved-searches/"+savedSearch.data.id,"DELETE",owner.token);
+ assert.equal((await api("saved-searches","GET",buyer.token)).body.data.length,1,"Another user cannot delete a saved search");
+ await api("saved-searches","GET",undefined,undefined,401);
+
  await api("listings/"+id+"/status","PATCH",staff,{status:"APPROVED"});
+ const alerts=await db.notification.findMany({where:{userId:buyer.id,title:"New match for your saved search"}});
+ assert.equal(alerts.length,1,"The buyer is alerted about the new matching listing");
+ assert.equal(await db.notification.count({where:{userId:owner.id,title:"New match for your saved search"}}),0,"Owners are not alerted about their own listing");
+ assert.ok((await db.savedSearch.findUniqueOrThrow({where:{id:savedSearch.data.id}})).lastAlertAt);
+ await api("saved-searches/"+ownSearch.data.id,"DELETE",owner.token);
+
+ // Views are counted (guests included) and owners see their listing statistics.
+ const before=(await db.property.findUniqueOrThrow({where:{id},select:{viewCount:true,updatedAt:true}}));
+ await api("properties/"+slug);
+ const after=(await db.property.findUniqueOrThrow({where:{id},select:{viewCount:true,updatedAt:true}}));
+ assert.equal(after.viewCount,before.viewCount+1);
+ assert.equal(after.updatedAt.getTime(),before.updatedAt.getTime(),"Counting a view does not change updatedAt");
+ const mine=(await api("listings","GET",owner.token)).body.data.find((l:{id:string})=>l.id===id);
+ assert.equal(mine.viewCount,after.viewCount);
+ assert.deepEqual(Object.keys(mine._count).sort(),["contacts","enquiries","favourites"]);
  const found=await api("properties?city=Jaipur&locality=Jagatpura&minPrice=4200000&maxPrice=4200000&minArea=1300&sort=areaAsc&q="+encodeURIComponent(stamp));
  assert.equal(found.body.data.total,1);
  const detail=await api("properties/"+slug);

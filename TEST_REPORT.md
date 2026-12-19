@@ -1,30 +1,36 @@
 # Test report
 
-## Neon runtime check
+Latest run: 19 December 2026 on Windows 11, Node.js 24, Next.js 16, Flutter 3.47, Chrome, and an Android 15 (API 35) emulator. Automated suites run against the local demo database (`npm run demo:db`, `npm run demo:dev`); they never write to production.
 
-On 14 December 2026, Prisma applied both migrations to the supplied Neon database using the direct endpoint. Seeding added Jaipur and the reference tables with demo listings disabled. The Next.js production build compiled, passed TypeScript checking and generated its routes. The production server started on local port 3100.
+## Results
 
-- GET / returned 200 and rendered the marketplace.
-- GET /api/v1/masters returned 200 and read Jaipur, Jagatpura and 12 property categories over the pooled connection.
-- GET /api/v1/properties?city=Jaipur&purpose=BUY returned 200 and zero public listings, as expected after a reference-only seed.
+| Suite | Command | Result |
+| --- | --- | --- |
+| TypeScript | `npm run typecheck` | Pass |
+| Unit tests | `npm run test:unit` | 8 of 8 pass |
+| API smoke workflow | `npm run test:api` | Pass |
+| Security checks | `npm run test:security` | 18 of 18 pass |
+| Browser end-to-end | `npm run test:e2e` | 41 of 41 pass |
+| Production build | `npm run demo:build` | Pass |
+| Flutter analyzer | `flutter analyze` | No issues |
+| Flutter tests | `flutter test` | 11 of 11 pass |
+| Android journey on emulator | `flutter test integration_test/app_test.dart -d emulator-5554 --dart-define=API_BASE_URL=http://10.0.2.2:3300 --dart-define=E2E_PASSWORD=…` | Pass |
+| Signed release APK and AAB | `flutter build apk --release` / `appbundle` with a throwaway keystore | Built, installed and launched against the live site |
 
-The CLI wrote the production link offline after browser authorization timed out. The linked project's control-plane deployment still requires an authenticated Neon CLI session.
+## What the suites cover
 
-Verification environment: Windows 11, Node.js 24, Next.js 16, Flutter 3.47 and a disposable local PostgreSQL instance. Marketplace tests used the same REST routes and Prisma schema as deployment.
+- **API smoke:** cookie and bearer sessions, origin rejection, ownership rules, listing drafts, validation, moderation (reject, resubmit, approve), public visibility, search filters, favourites, recent views, contact privacy, duplicate enquiries, lead states, admin statistics and master data, suspension, the full password-reset flow (token, single use, sessions revoked, old password refused), saved searches (normalising, duplicates, limits, ownership) and alerts on approval (never to the owner), view counting without changing `updatedAt`, owner statistics, help and config endpoints, account deletion.
+- **Security:** see [SECURITY_AUDIT.md](SECURITY_AUDIT.md).
+- **Browser end-to-end:** customer journey (suggestions, filters, sorting, property page, lightbox, sign-up, save, save search, demo phone notice, enquiry, compare); forgot and reset password pages; help, privacy, terms and about; owner wizard with photo upload; admin reject/approve; owner leads; mark sold; layout without horizontal overflow at 360, 390, 768, 1024, 1440 and 1920 px on public, account and admin pages; mobile filter sheet.
+- **Flutter tests:** formatting helpers, API address rules, design screens, sign-in options (guest, Google and reset shown only when the server enables them), help pages rendered from the website's sections.
+- **Android journey:** intro, home, sign-in against the real auth server, Explore, property page, compare bar, Saved, Settings, sign out.
 
-| Check | Result |
-| --- | --- |
-| Prisma schema and migrations | Validated the schema, applied both migrations and seeded Jaipur records |
-| Next.js production build | Passed compilation, TypeScript checks and route generation |
-| Marketplace API smoke suite | Passed. Includes cookie and bearer sessions, origin rejection, role and ownership restrictions, draft validation, rejection and resubmission, public visibility, filters, favourites, recent views, contact privacy and tracking, duplicate leads, enquiry states, admin statistics, master data, owner and administrator unpublish rules, suspension and account deletion |
-| Responsive Chrome flow | Passed at 1,440, 900 and 390 px. Covered the home page, search navigation, search results, property details and gallery, with no horizontal overflow or page errors. Unauthenticated admin navigation redirected to sign-in |
-| Signed-in Chrome flow | Passed administrator cookie sign-in, database dashboard, listing preview, and owner draft creation, editing and deletion |
-| Flutter analysis and unit tests | Analyzer passed. Two tests passed for price formatting and API-relative photographs |
-| Android debug APK | Gradle assembled the debug APK. On an Android 35 emulator, installation, app launch, onboarding and the API-backed Jaipur home passed |
-| Dependency audit | npm audit reported zero production dependency vulnerabilities at the time of the check |
+## Live site checks (production, read-only)
 
-The smoke test inserts a registered image fixture in the development database so it can exercise listing submission and image ownership. Live Cloudinary upload and Firebase delivery were unavailable. The full marketplace smoke suite exercised a local PostgreSQL instance. The separate Neon check above exercised the production build running locally against the hosted database.
+- `GET /api/v1/properties` returns the 28 public demo listings; photos load on the explore, home and property pages.
+- The live sign-in endpoint accepts the app's origin (a deliberately wrong password returned 401, not 403).
+- HTTPS, HSTS and security headers present.
 
-The emulator smoke check verified the public Android journey. The emulator sign-in attempt reached the API and displayed its invalid-credentials response, but successful native UI sign-in was not confirmed. Native bearer issuance and authenticated API calls passed the separate API integration suite. iOS execution and signed releases were outside the Windows verification environment.
+## Not tested
 
-Reproduce the API suite by starting the application with a disposable database and seeded administrator, setting RUN_NIVARA_SMOKE=true, and running npm test. Run npm run typecheck and npm run build for the web app, and flutter analyze and flutter test from mobile for the client.
+Live Cloudinary upload, Firebase push delivery, Google sign-in, password-reset email delivery and App Link verification, because their credentials are not configured. iOS was not built (requires macOS). See [FEATURE_AUDIT.md](FEATURE_AUDIT.md) for features not yet verified on a device.

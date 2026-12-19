@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertCircle, CheckCircle2, Eye, MessageSquare, Plus } from "lucide-react";
+import { AlertCircle, CheckCircle2, Eye, MessageSquare, Phone, Plus } from "lucide-react";
 import { db } from "@/lib/db";
 import { pageUser } from "@/lib/page-auth";
 import { human, rupees, shortDate, statusLabel, statusTone, timeAgo } from "@/lib/presentation";
@@ -57,13 +57,13 @@ function Pager({base,count,page}:{base:string;count:number;page:number}){
  return (page>1||count>20)&&<nav className="pagination">{page>1&&<Link className="btn btn-outline btn-sm" href={base+"&page="+(page-1)}>Previous</Link>}<span>Page {page}</span>{count>20&&<Link className="btn btn-outline btn-sm" href={base+"&page="+(page+1)}>Next</Link>}</nav>;
 }
 async function Listings({userId,status,page}:{userId:string;status?:typeof statuses[number];page:number}){
- const rows=await db.property.findMany({where:{ownerId:userId,deletedAt:null,status},include:{_count:{select:{enquiries:true,views:true,favourites:true}},images:{take:1,orderBy:{position:"asc"}},locality:{select:{name:true}}},orderBy:{updatedAt:"desc"},skip:(page-1)*20,take:21});
+ const rows=await db.property.findMany({where:{ownerId:userId,deletedAt:null,status},include:{_count:{select:{enquiries:true,contacts:true,favourites:true}},images:{take:1,orderBy:{position:"asc"}},locality:{select:{name:true}}},orderBy:{updatedAt:"desc"},skip:(page-1)*20,take:21});
  if(!rows.length&&page===1)return <div className="empty"><strong>{status?"No "+statusLabel(status).toLowerCase()+" listings":"You haven’t posted a property yet"}</strong><p>Listings you post appear here with their review status and enquiries.</p><Link className="btn btn-primary btn-sm" href="/post">Post a property</Link></div>;
  return <div className="records">{rows.slice(0,20).map(p=><article className="record listing-record" key={p.id}>
    <div className="record-thumb">{p.images[0]?<Photo src={p.images[0].url} alt="" sizes="120px"/>:<span>No photo</span>}</div>
    <div className="record-main"><div className="record-title"><h3>{p.title||"Untitled draft"}</h3><Pill status={p.status}/>{p.featured&&<span className="pill pill-featured">Featured</span>}</div>
      <p className="muted">{[p.price?rupees(p.price)+(p.purpose==="RENT"?" / month":""):null,p.locality?.name,"Updated "+timeAgo(p.updatedAt).toLowerCase()].filter(Boolean).join(" · ")}</p>
-     <p className="record-stats"><span><MessageSquare size={13}/>{p._count.enquiries} enquiries</span><span><Eye size={13}/>{p._count.views} views</span><span>♡ {p._count.favourites} saves</span></p>
+     <p className="record-stats"><span><MessageSquare size={13}/>{p._count.enquiries} enquiries</span><span><Eye size={13}/>{p.viewCount} views</span><span>♡ {p._count.favourites} saves</span><span><Phone size={13}/>{p._count.contacts} contact views</span></p>
      {p.status==="REJECTED"&&p.rejectionReason&&<p className="callout callout-danger"><AlertCircle size={15}/><span><strong>Changes requested:</strong> {p.rejectionReason}</span></p>}
      {p.status==="PENDING"&&<p className="callout"><AlertCircle size={15}/>Our team is reviewing this listing. It will go live once approved.</p>}
      {p.status==="UNPUBLISHED"&&p.moderationHold&&<p className="callout callout-danger"><AlertCircle size={15}/>Unpublished by an administrator. Edit and resubmit to restore it.</p>}

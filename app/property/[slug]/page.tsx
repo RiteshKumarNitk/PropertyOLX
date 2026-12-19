@@ -29,10 +29,12 @@ export default async function Property({params}:{params:Promise<{slug:string}>})
  const p=await detail((await params).slug);
  if(!p)notFound();
  const user=await currentUser(await headers());
+ // Count the view with raw SQL so the listing's updatedAt is unchanged.
  const [saved,profile,related]=await Promise.all([
    user?db.favourite.findMany({where:{userId:user.id},select:{propertyId:true}}):[],
    user?db.userProfile.findUnique({where:{userId:user.id},select:{phone:true}}):null,
    search({city:p.locality?.city.name,purpose:p.purpose??undefined,size:"12"}),
+   db.$executeRaw`UPDATE "Property" SET "viewCount" = "viewCount" + 1 WHERE "id" = ${p.id}`,
  ]);
  const score=(x:typeof related.items[number])=>(x.locality?.name===p.locality?.name?2:0)+(x.category?.name===p.category?.name?1:0);
  const similar=related.items.filter(x=>x.id!==p.id).sort((a,b)=>score(b)-score(a)).slice(0,4);

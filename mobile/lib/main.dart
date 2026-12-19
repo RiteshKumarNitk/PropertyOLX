@@ -99,6 +99,10 @@ final router = GoRouter(
       builder: (context, state) => const RequireAccount(child: Settings()),
     ),
     GoRoute(
+      path: '/saved-searches',
+      builder: (context, state) => const RequireAccount(child: SavedSearches()),
+    ),
+    GoRoute(
       path: '/compare',
       builder: (context, state) => const CompareScreen(),
     ),

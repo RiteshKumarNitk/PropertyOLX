@@ -274,7 +274,7 @@ button.text-link{font-size:13.5px}
 .more-filters{border-top:1px solid var(--line);padding-top:10px}
 .more-filters summary{cursor:pointer;font-weight:650;font-size:13px;color:var(--brand-500)}
 .more-filters>div{margin-top:10px}
-.result-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;min-height:36px}
+.result-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;min-height:36px}
 .result-bar strong{font-size:15px}
 .result-sort{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);font-weight:500;white-space:nowrap}
 .result-sort select{width:auto;min-height:34px;padding:5px 8px;font-size:13px}
@@ -339,7 +339,7 @@ legend{font-weight:650;font-size:13px;margin-bottom:7px;padding:0}
 .record-main{flex:1;min-width:0;display:grid;gap:3px}
 .record-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .record-title h3 a:hover{color:var(--brand-500)}
-.record-stats{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-top:2px}
+.record-stats{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted);margin-top:2px}
 .record-stats span{display:inline-flex;gap:4px;align-items:center}
 .record-actions{justify-content:flex-end;flex-wrap:nowrap;flex-shrink:0}
 .lead-message{color:var(--ink-2);font-size:13.5px;background:var(--bg);border-radius:var(--radius-sm);padding:7px 10px;margin:4px 0;white-space:pre-wrap}
@@ -482,6 +482,11 @@ details.panel>summary{cursor:pointer;font-weight:650}
 .auth-aside li{display:flex;gap:9px;align-items:flex-start;color:var(--ink-2)}
 .auth-aside svg{color:var(--success);margin-top:2px}
 .auth-wrap{gap:16px;padding:24px}
+.result-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.save-search{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.save-search-wrap{display:inline-grid;gap:4px}
+.saved-searches{margin-top:36px;display:grid;gap:12px}
+.saved-searches h2{font-size:20px}
 .auth-single{grid-template-columns:minmax(0,440px);justify-content:center}
 .auth-wrap h1{font-size:22px}
 .auth-divider{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px}

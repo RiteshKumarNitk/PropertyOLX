@@ -35,7 +35,8 @@ export const searchInput = z.object({
   size: z.coerce.number().int().min(1).max(48).default(12),
 }).refine(v => (v.minPrice ?? 0) <= (v.maxPrice ?? Infinity) && (v.minArea ?? 0) <= (v.maxArea ?? Infinity), "Minimum cannot exceed maximum");
 
-export async function search(params: Record<string, string | string[] | undefined>) {
+/** The database filter for a set of search parameters; shared by search results and saved-search alerts. */
+export function searchWhere(params: Record<string, string | string[] | undefined>) {
   const p = searchInput.parse(Object.fromEntries(Object.entries(params).filter(([,v]) => typeof v === "string" && v !== "")));
   const contains = (value: string) => ({ contains: value, mode: "insensitive" as const });
   const where: Prisma.PropertyWhereInput = {
@@ -50,6 +51,11 @@ export async function search(params: Record<string, string | string[] | undefine
       ...(p.availability === "FUTURE" ? [{ availableAt: { gt: new Date() } }] : []),
     ],
   };
+  return { p, where };
+}
+
+export async function search(params: Record<string, string | string[] | undefined>) {
+  const { p, where } = searchWhere(params);
   const sorts: Record<typeof p.sort, Prisma.PropertyOrderByWithRelationInput> = {
     latest: { publishedAt: "desc" }, priceAsc: { price: "asc" }, priceDesc: { price: "desc" },
     areaAsc: { squareFeet: "asc" }, areaDesc: { squareFeet: "desc" },

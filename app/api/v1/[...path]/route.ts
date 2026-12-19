@@ -9,6 +9,7 @@ import { localMediaDir, localMediaName, notify, uploadImage } from "@/lib/servic
 import { Prisma, Status } from "@/generated/prisma/client";
 import { authFeatures } from "@/lib/features";
 import { infoKey, infoPage } from "@/lib/legal";
+import { describeQuery, normaliseQuery, savedSearchBody, savedSearchLimit, savedSearchPatch } from "@/lib/saved-searches";
 
 export const runtime = "nodejs";
 const leadStatus = z.enum(["NEW","CONTACTED","INTERESTED","CLOSED"]);
@@ -28,6 +29,8 @@ async function dispatch(request: Request, context: { params: Promise<{path:strin
     if (get && group === "properties" && path.length === 2) {
       const listing = await publicDetail(id);
       if (!listing) throw new HttpError(404,"Property unavailable");
+      // Raw SQL so the counter does not change the listing's updatedAt.
+      await db.$executeRaw`UPDATE "Property" SET "viewCount" = "viewCount" + 1 WHERE "id" = ${listing.id}`;
       return ok(listing);
     }
     if (get && group === "masters" && path.length === 1) return ok(await masters());
@@ -157,6 +160,24 @@ async function dispatch(request: Request, context: { params: Promise<{path:strin
       if (method === "PUT") await db.device.upsert({where:{token},create:{token,userId},update:{userId}});
       else await db.device.deleteMany({where:{token,userId}});
       return ok(true);
+    }
+    if (group === "saved-searches" && path.length <= 2) {
+      if (!id && get) return ok(await db.savedSearch.findMany({where:{userId},select:{id:true,name:true,query:true,alerts:true,lastAlertAt:true,createdAt:true},orderBy:{createdAt:"desc"}}));
+      if (!id && method === "POST") {
+        const body = savedSearchBody.parse(await json(request));
+        const queryString = normaliseQuery(body.query);
+        const existing = await db.savedSearch.findFirst({where:{userId,query:queryString}});
+        if (existing) return ok(existing);
+        if (await db.savedSearch.count({where:{userId}}) >= savedSearchLimit) throw new HttpError(422,`You can save up to ${savedSearchLimit} searches. Delete one to save another.`);
+        return ok(await db.savedSearch.create({data:{userId,query:queryString,name:body.name ?? await describeQuery(queryString)}}),201);
+      }
+      if (id && method === "PATCH") {
+        const body = savedSearchPatch.parse(await json(request));
+        const { count } = await db.savedSearch.updateMany({where:{id,userId},data:body});
+        if (!count) throw new HttpError(404,"Saved search not found");
+        return ok(true);
+      }
+      if (id && method === "DELETE") { await db.savedSearch.deleteMany({where:{id,userId}}); return ok(true); }
     }
     if (group === "listings" && path.length <= 3) {
       if (!id && method === "POST") return ok(await saveListing(actor,listingBody.parse(await json(request))),201);

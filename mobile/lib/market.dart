@@ -1358,6 +1358,11 @@ class _ExploreState extends ConsumerState<Explore> {
                 ),
               ),
               IconButton(
+                tooltip: 'Save search',
+                icon: const Icon(Icons.notifications_none),
+                onPressed: () => saveSearch(context, ref, filters),
+              ),
+              IconButton(
                 tooltip: 'Filters',
                 icon: const Icon(Icons.tune),
                 onPressed: () async {
@@ -2416,6 +2421,13 @@ class Profile extends ConsumerWidget {
                   'Updates on your activity',
                   () => context.push('/notifications'),
                 ),
+                const Divider(height: 1),
+                _AccountLink(
+                  Icons.manage_search,
+                  'Saved searches',
+                  'Alerts for new matching listings',
+                  () => context.push('/saved-searches'),
+                ),
               ],
             ),
           ),
@@ -2792,7 +2804,16 @@ class _AccountRecordsState extends ConsumerState<AccountRecords> {
               r['title'] ?? 'Untitled draft',
               style: Theme.of(context).textTheme.titleMedium,
             ),
-            Text('${readable(status)} · ${r['_count']['enquiries']} enquiries'),
+            Text(capitalised(status)),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Text(
+                // Listing statistics: views include guests; contact views are phone or WhatsApp reveals.
+                '${r['viewCount'] ?? 0} views · ${r['_count']?['favourites'] ?? 0} saves · '
+                '${r['_count']?['enquiries'] ?? 0} enquiries · ${r['_count']?['contacts'] ?? 0} contact views',
+                style: const TextStyle(color: muted, fontSize: 13),
+              ),
+            ),
             if (r['rejectionReason'] != null) Text(r['rejectionReason']),
             Wrap(
               children: [
@@ -3199,6 +3220,128 @@ class Info extends ConsumerWidget {
                 ],
               ],
             ),
+          ),
+    );
+  }
+}
+
+/// Saves the current Explore filters; the user is notified when a new listing matches.
+Future<void> saveSearch(
+  BuildContext context,
+  WidgetRef ref,
+  Map<String, String> filters,
+) async {
+  if (!(ref.read(sessionProvider).value ?? false)) {
+    openLogin(context);
+    return;
+  }
+  final query = Uri(
+    queryParameters: {
+      for (final e in filters.entries)
+        if (!['page', 'size', 'sort'].contains(e.key) && e.value.isNotEmpty)
+          e.key: e.value,
+    },
+  ).query;
+  await runAction(context, () async {
+    await ref.read(apiProvider).call('saved-searches', 'POST', {
+      'query': query,
+    });
+    ref.invalidate(feed('saved-searches'));
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text(
+            'Search saved. We’ll notify you about new matches.',
+          ),
+          action: SnackBarAction(
+            label: 'Manage',
+            onPressed: () => context.push('/saved-searches'),
+          ),
+        ),
+      );
+    }
+  });
+}
+
+class SavedSearches extends ConsumerWidget {
+  const SavedSearches({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    const path = 'saved-searches';
+    return Scaffold(
+      appBar: AppBar(title: const Text('Saved searches')),
+      body: ref
+          .watch(feed(path))
+          .when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (e, s) => Retry(
+              message: errorMessage(e),
+              retry: () => ref.invalidate(feed(path)),
+            ),
+            data: (data) {
+              final items = rows(data);
+              return RefreshList(
+                onRefresh: () => ref.refresh(feed(path).future),
+                padding: const EdgeInsets.all(14),
+                children: [
+                  if (items.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Text(
+                        'Tap the bell on the Explore screen to save your filters. We’ll notify you when a new listing matches.',
+                      ),
+                    ),
+                  for (final item in items)
+                    Card(
+                      child: Column(
+                        children: [
+                          ListTile(
+                            title: Text(item['name'] ?? 'Saved search'),
+                            subtitle: Text(
+                              'Saved ${shortDate(item['createdAt'])}'
+                              '${item['lastAlertAt'] != null ? ' · Last match ${shortDate(item['lastAlertAt'])}' : ''}',
+                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => context.go(
+                              Uri(
+                                path: '/explore',
+                                query: item['query'] as String?,
+                              ).toString(),
+                            ),
+                          ),
+                          SwitchListTile(
+                            title: const Text('New listing alerts'),
+                            value: item['alerts'] == true,
+                            onChanged: (on) => runAction(context, () async {
+                              await ref.read(apiProvider).call(
+                                'saved-searches/${item['id']}',
+                                'PATCH',
+                                {'alerts': on},
+                              );
+                              ref.invalidate(feed(path));
+                            }),
+                          ),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              onPressed: () => runAction(context, () async {
+                                await ref
+                                    .read(apiProvider)
+                                    .call(
+                                      'saved-searches/${item['id']}',
+                                      'DELETE',
+                                    );
+                                ref.invalidate(feed(path));
+                              }),
+                              child: const Text('Delete'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
     );
   }

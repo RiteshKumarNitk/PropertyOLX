@@ -9,6 +9,7 @@ import { currentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { SearchFilters } from "@/components/search-filters";
 import { ResultSort } from "@/components/result-sort";
+import { SaveSearch } from "@/components/save-search";
 import { human, rupees } from "@/lib/presentation";
 
 type Params = Record<string,string|string[]|undefined>;
@@ -62,7 +63,7 @@ export default async function Explore({searchParams}:{searchParams:Promise<Param
     <div className="workspace-grid">
       <SearchFilters query={query} total={result?.total??0} cities={master.cities.map(c=>c.name)} localities={master.localities.map(l=>({name:l.name,city:cityNames.get(l.cityId)??""}))} categories={master.categories} furnishings={master.furnishings}/>
       <section aria-label="Search results">
-        <div className="result-bar"><p><strong>{result?.total??0}</strong> {result?.total===1?"result":"results"}{result && result.total > result.size && <span className="muted"> · showing {(result.page-1)*result.size+1}–{Math.min(result.page*result.size,result.total)}</span>}</p><ResultSort query={query}/></div>
+        <div className="result-bar"><p><strong>{result?.total??0}</strong> {result?.total===1?"result":"results"}{result && result.total > result.size && <span className="muted"> · showing {(result.page-1)*result.size+1}–{Math.min(result.page*result.size,result.total)}</span>}</p><div className="result-tools"><SaveSearch query={query} signedIn={Boolean(user)}/><ResultSort query={query}/></div></div>
         {chips.length>0&&<nav className="active-filters" aria-label="Active filters">{chips.map(([key,label])=><Link key={key} href={without(key)} aria-label={"Remove filter "+label}>{label}<X size={12}/></Link>)}<Link className="clear-filters" href={query.city?"/explore?city="+encodeURIComponent(query.city):"/explore"}>Clear all</Link></nav>}
         {!valid.success?<div className="notice" role="alert">{valid.error.issues[0].message}</div>:<CardGrid layout="list" items={result?.items??[]} saved={saved.map(x=>x.propertyId)} emptyText="No listings match every filter. Remove a filter above or widen your budget."/>}
         {result&&pages>1&&<nav aria-label="Search pages" className="pagination">

@@ -155,6 +155,18 @@ try {
     expect(await c.getByText("Palm Court 3 BHK").count() > 0, "saved property missing");
   });
 
+  await step("Customer: save a search and manage it under Saved", c, async () => {
+    await c.goto(site + "/explore?purpose=BUY&locality=Jagatpura&bhk=3");
+    await c.getByRole("button", { name: "Save search" }).click();
+    await c.getByRole("link", { name: /Search saved/ }).click();
+    await c.waitForURL(/\/saved#searches$/);
+    const saved = c.locator("#searches .record");
+    await saved.first().waitFor();
+    expect((await saved.first().innerText()).includes("3 BHK · For sale · Jagatpura"), "The saved search is named after its filters");
+    await saved.first().getByRole("button", { name: "Turn off alerts" }).click();
+    await c.getByText("Alerts off").waitFor();
+  });
+
   await step("Customer: view phone on a demo listing shows the demo notice", c, async () => {
     await c.goto(site + "/property/palm-court-demo");
     await c.getByRole("button", { name: "View phone" }).click();

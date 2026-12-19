@@ -1,6 +1,15 @@
 import java.net.URI
 import java.util.Base64
 
+// The website the app talks to: --dart-define=API_BASE_URL=..., else the live site (keep in step with
+// liveSite in lib/api.dart). Its host is also the domain whose property links open in the app.
+val liveSite = "https://property99.vercel.app"
+val dartDefines: List<String> = (project.findProperty("dart-defines") as String?).orEmpty()
+    .split(",").filter { it.isNotBlank() }
+    .map { String(Base64.getDecoder().decode(it)) }
+val apiBase: String = dartDefines.firstOrNull { it.startsWith("API_BASE_URL=") }?.substringAfter("=") ?: liveSite
+val apiHost: String = runCatching { URI(apiBase).host }.getOrNull().orEmpty()
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -20,6 +29,7 @@ android {
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "in.nivara.nivara"
+        manifestPlaceholders["appLinkHost"] = apiHost.ifEmpty { URI(liveSite).host }
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -55,16 +65,9 @@ flutter {
 }
 
 // Release builds must point at a public HTTPS API, never a developer machine.
-// Keep the default below in step with liveSite in lib/api.dart.
 // The Flutter tool passes --dart-define values to Gradle as base64 in the dart-defines property.
 if (gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }) {
-    val defines = (project.findProperty("dart-defines") as String?).orEmpty()
-        .split(",").filter { it.isNotBlank() }
-        .map { String(Base64.getDecoder().decode(it)) }
-    // No API_BASE_URL means the app's built-in default, the live website.
-    val apiBase = defines.firstOrNull { it.startsWith("API_BASE_URL=") }?.substringAfter("=")
-        ?: "https://property99.vercel.app"
-    val host = runCatching { URI(apiBase).host }.getOrNull().orEmpty()
+    val host = apiHost
     val local = host.isEmpty() || host == "localhost" || host == "10.0.2.2" ||
         host.startsWith("127.") || host.startsWith("10.") || host.startsWith("192.168.")
     if (!apiBase.startsWith("https://") || local) {

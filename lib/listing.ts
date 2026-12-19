@@ -3,6 +3,7 @@ import { Prisma, Status } from "@/generated/prisma/client";
 import { db } from "./db";
 import { HttpError } from "./http";
 import { notify } from "./services";
+import { alertSavedSearches } from "./saved-searches";
 
 export const phone = z.string().trim().regex(/^\+?[0-9]{10,15}$/, "Enter a valid phone number");
 const amount = z.coerce.number().min(0).max(1e12);
@@ -34,7 +35,9 @@ const publishText = z.object({
 export const listingBody = fields.extend({ submit: z.boolean().default(false) });
 export const ownerInclude = {
   images: { orderBy: { position: "asc" } }, amenities: true, category: true,
-  locality: { include: { city: true } }, _count: { select: { enquiries: true } },
+  locality: { include: { city: true } },
+  // Listing statistics for the owner (viewCount is a column): saves, enquiries and contact views.
+  _count: { select: { enquiries: true, favourites: true, contacts: true } },
 } satisfies Prisma.PropertyInclude;
 
 export async function saveListing(actor: {id: string; role: string}, input: z.infer<typeof listingBody>, listingId?: string) {
@@ -88,10 +91,12 @@ export const transitionInput = z.object({
 
 export async function changeListing(actor: { id: string; role: string }, id: string, input: z.infer<typeof transitionInput>) {
   const admin = actor.role === "ADMIN";
+  let firstPublication = false;
   const saved = await db.$transaction(async tx => {
     const existing = await tx.property.findFirst({ where: { id, deletedAt: null } });
     if (!existing || (!admin && existing.ownerId !== actor.id)) throw new HttpError(404,"Listing unavailable");
     const next = input.status ?? existing.status;
+    firstPublication = next === "APPROVED" && existing.status !== "APPROVED" && !existing.publishedAt;
     if (input.featured !== undefined && (!admin || next !== "APPROVED")) throw new HttpError(403,"Only administrators can feature approved listings");
     if (input.status) {
       const allowed: Partial<Record<Status, Status[]>> = {
@@ -113,5 +118,7 @@ export async function changeListing(actor: { id: string; role: string }, id: str
     }, select: { id: true, ownerId: true, title: true, status: true, featured: true } });
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   if (admin && input.status) await notify(saved.ownerId, "Listing " + saved.status.toLowerCase(), saved.title ?? "Your property");
+  // Tell people whose saved searches match, the first time a listing goes live.
+  if (firstPublication) await alertSavedSearches(saved.id).catch(() => console.error("Saved-search alerts failed"));
   return saved;
 }

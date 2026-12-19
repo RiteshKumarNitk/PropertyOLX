@@ -20,6 +20,8 @@
     "demo:start": "node scripts/with-env.mjs .env.demo -- next start",
     "demo:credentials": "node scripts/demo-credentials.mjs",
     "demo:photos": "node scripts/build-demo-photos.mjs",
+    "demo:remove": "tsx scripts/remove-demo-data.ts",
+    "app:icons": "node scripts/build-app-icons.mjs",
     "test:api": "node scripts/with-env.mjs .env.demo -- tsx scripts/smoke.ts",
     "test:security": "node scripts/with-env.mjs .env.demo -- tsx scripts/security.ts",
     "test:e2e": "node scripts/with-env.mjs .env.demo -- node scripts/e2e.mjs",

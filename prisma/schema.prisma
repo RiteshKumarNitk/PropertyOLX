@@ -42,6 +42,7 @@ model User {
   properties Property[]
   favourites Favourite[]
   views RecentlyViewed[]
+  savedSearches SavedSearch[]
   enquiries Enquiry[]
   reports PropertyReport[]
   notifications Notification[]
@@ -231,6 +232,8 @@ model Property {
   featured Boolean @default(false)
   moderationHold Boolean @default(false)
   demo Boolean @default(false)
+  // Detail page views, including guests; owners see it in their listing statistics.
+  viewCount Int @default(0)
   rejectionReason String?
   publishedAt DateTime?
   deletedAt DateTime?
@@ -401,6 +404,22 @@ model Device {
   userId String
   user User @relation(fields:[userId], references:[id], onDelete:Cascade)
   @@index([userId])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// A search a user saved; with alerts on they are notified when a newly approved listing matches it.
+model SavedSearch {
+  id String @id @default(cuid())
+  userId String
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  name String
+  /// Normalised search filters as a URL query string (the same parameters as /explore).
+  query String
+  alerts Boolean @default(true)
+  lastAlertAt DateTime?
+  @@index([userId,createdAt])
+  @@index([alerts])
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
