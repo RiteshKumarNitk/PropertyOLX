@@ -1,19 +1,16 @@
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'api.dart';
+import 'design.dart';
 import 'market.dart';
 import 'wizard.dart';
 
-const navy = Color(0xff153d60);
-const ink = Color(0xff16222e);
-const muted = Color(0xff5f6d7a);
-const line = Color(0xffe2e7ed);
-const wash = Color(0xfff5f7f9);
-const accent = Color(0xffe8a317);
-const demoTone = Color(0xff6b4fa0);
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (pushEnabled) {
@@ -39,8 +36,10 @@ final router = GoRouter(
     ),
     GoRoute(
       path: '/login',
-      builder: (context, state) =>
-          Login(next: state.uri.queryParameters['next']),
+      builder: (context, state) => Login(
+        next: state.uri.queryParameters['next'],
+        register: state.uri.queryParameters['mode'] == 'register',
+      ),
     ),
     ShellRoute(
       builder: (context, state, child) =>
@@ -121,16 +120,16 @@ class Nivara extends StatelessWidget {
     scaffoldMessengerKey: messengerKey,
     theme: ThemeData(
       colorScheme: ColorScheme.fromSeed(
-        seedColor: navy,
-        primary: navy,
-        surface: Colors.white,
+        seedColor: plum,
+        primary: plum,
+        surface: canvas,
       ),
       useMaterial3: true,
-      scaffoldBackgroundColor: Colors.white,
+      scaffoldBackgroundColor: canvas,
       dividerColor: line,
       appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
+        backgroundColor: canvas,
+        surfaceTintColor: canvas,
         foregroundColor: ink,
         elevation: 0,
         scrolledUnderElevation: 0.5,
@@ -141,37 +140,44 @@ class Nivara extends StatelessWidget {
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
+        filled: true,
+        fillColor: Colors.white,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6),
-          borderSide: const BorderSide(color: Color(0xffcfd8e1)),
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: line),
         ),
         isDense: true,
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: navy,
+          backgroundColor: plum,
           minimumSize: const Size(0, 44),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+          foregroundColor: canvas,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(11),
+          ),
           textStyle: const TextStyle(fontWeight: FontWeight.w600),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: navy,
+          foregroundColor: plum,
           minimumSize: const Size(0, 44),
-          side: const BorderSide(color: Color(0xffcfd8e1)),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+          side: const BorderSide(color: line),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(11),
+          ),
           textStyle: const TextStyle(fontWeight: FontWeight.w600),
         ),
       ),
       chipTheme: ChipThemeData(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        side: const BorderSide(color: Color(0xffcfd8e1)),
+        side: const BorderSide(color: line),
         labelStyle: const TextStyle(fontSize: 13, color: ink),
         backgroundColor: Colors.white,
-        selectedColor: const Color(0xffdbe7f1),
-        checkmarkColor: navy,
+        selectedColor: wash,
+        checkmarkColor: plum,
       ),
       cardTheme: CardThemeData(
         elevation: 0,
@@ -179,16 +185,23 @@ class Nivara extends StatelessWidget {
         color: Colors.white,
         surfaceTintColor: Colors.white,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(16),
           side: const BorderSide(color: line),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: Colors.white,
-        indicatorColor: const Color(0xffdbe7f1),
+        backgroundColor: canvas,
+        indicatorColor: wash,
         height: 64,
         labelTextStyle: WidgetStateProperty.all(
           const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+        ),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: canvas,
+        showDragHandle: true,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
       ),
     ),
@@ -216,6 +229,7 @@ class _SplashState extends ConsumerState<Splash> {
   Widget build(BuildContext context) {
     final problem = configurationProblem;
     return Scaffold(
+      backgroundColor: plum,
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(28),
@@ -223,11 +237,15 @@ class _SplashState extends ConsumerState<Splash> {
             mainAxisSize: MainAxisSize.min,
             spacing: 18,
             children: [
-              const Brand(size: 34),
+              const Brand(size: 42, light: true),
               if (problem == null)
-                const CircularProgressIndicator()
+                const CircularProgressIndicator(color: accent)
               else
-                Text(problem, textAlign: TextAlign.center),
+                Text(
+                  problem,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: canvas),
+                ),
             ],
           ),
         ),
@@ -239,62 +257,100 @@ class _SplashState extends ConsumerState<Splash> {
 class Onboarding extends ConsumerWidget {
   const Onboarding({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
-    body: SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Brand(size: 30),
-            const SizedBox(height: 22),
-            Text(
-              'Find a home you’ll love in Jaipur.',
-              style: Theme.of(context).textTheme.headlineMedium
-                  ?.copyWith(color: ink, fontWeight: FontWeight.w700),
-            ),
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 18),
-              child: Text(
-                'Search verified listings, compare your shortlist side by side and contact owners and brokers directly.',
+  Widget build(BuildContext context, WidgetRef ref) {
+    Future<void> continueTo(String route) async {
+      await ref
+          .read(apiProvider)
+          .storage
+          .write(key: 'onboarded', value: 'true');
+      if (context.mounted) context.go(route);
+    }
+
+    return Scaffold(
+      body: ImageBackdrop(
+        asset: villaArtwork,
+        child: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, bounds) => SingleChildScrollView(
+              reverse: true,
+              padding: const EdgeInsets.all(22),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: (bounds.maxHeight - 44)
+                      .clamp(0, double.infinity)
+                      .toDouble(),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 13,
+                  children: [
+                    const Brand(size: 39, light: true, showIcon: false),
+                    const EditorialTitle(
+                      'Find your\n',
+                      emphasis: 'next home.',
+                      light: true,
+                    ),
+                    const Text(
+                      'Explore properties for sale and rent in Jaipur.',
+                      style: TextStyle(color: canvas),
+                    ),
+                    FilledButton.icon(
+                      onPressed: () => continueTo('/'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: accent,
+                        foregroundColor: plum,
+                      ),
+                      iconAlignment: IconAlignment.end,
+                      icon: const Icon(Icons.arrow_forward),
+                      label: const Text('Explore properties'),
+                    ),
+                    TextButton(
+                      onPressed: () => continueTo('/login?next=%2Fprofile'),
+                      style: TextButton.styleFrom(foregroundColor: canvas),
+                      child: const Text('Already have an account? Sign in'),
+                    ),
+                  ],
+                ),
               ),
             ),
-            FilledButton(
-              onPressed: () async {
-                await ref
-                    .read(apiProvider)
-                    .storage
-                    .write(key: 'onboarded', value: 'true');
-                if (context.mounted) context.go('/');
-              },
-              child: const Text('Explore Nivara'),
-            ),
-          ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// The Nivara wordmark, matching the website header.
 class Brand extends StatelessWidget {
-  const Brand({super.key, this.size = 24});
+  const Brand({
+    super.key,
+    this.size = 24,
+    this.light = false,
+    this.showIcon = true,
+  });
   final double size;
+  final bool light;
+  final bool showIcon;
   @override
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Container(
-        width: size * 1.2,
-        height: size * 1.2,
-        decoration: BoxDecoration(
-          color: navy,
-          borderRadius: BorderRadius.circular(size * .28),
+      if (showIcon)
+        Container(
+          width: size * 1.2,
+          height: size * 1.2,
+          decoration: BoxDecoration(
+            color: light ? accent : plum,
+            borderRadius: BorderRadius.circular(size * .28),
+          ),
+          child: Icon(
+            Icons.apartment,
+            color: light ? plum : canvas,
+            size: size * .78,
+          ),
         ),
-        child: Icon(Icons.apartment, color: Colors.white, size: size * .78),
-      ),
-      SizedBox(width: size * .3),
+      if (showIcon) SizedBox(width: size * .3),
       Text.rich(
         TextSpan(
           text: 'nivara',
@@ -308,7 +364,7 @@ class Brand extends StatelessWidget {
         style: TextStyle(
           fontSize: size,
           fontWeight: FontWeight.w800,
-          color: navy,
+          color: light ? canvas : plum,
           letterSpacing: -size * .05,
         ),
       ),
@@ -324,7 +380,10 @@ class Navigation extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => Scaffold(
     appBar: AppBar(
-      title: const Brand(size: 21),
+      backgroundColor: path == '/' ? plum : canvas,
+      surfaceTintColor: Colors.transparent,
+      foregroundColor: path == '/' ? canvas : plum,
+      title: Brand(size: 25, light: path == '/', showIcon: false),
       actions: [
         IconButton(
           onPressed: () => context.push('/notifications'),
@@ -338,44 +397,67 @@ class Navigation extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         const CompareBar(),
-        NavigationBar(
-          selectedIndex: paths.contains(path) ? paths.indexOf(path) : 0,
-          onDestinationSelected: (i) => context.go(paths[i]),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home, color: navy),
-              label: 'Home',
+        NavigationBarTheme(
+          data: NavigationBarTheme.of(context).copyWith(
+            iconTheme: WidgetStateProperty.resolveWith(
+              (states) => IconThemeData(
+                color: path == '/' && !states.contains(WidgetState.selected)
+                    ? canvas
+                    : plum,
+              ),
             ),
-            NavigationDestination(
-              icon: Icon(Icons.search),
-              selectedIcon: Icon(Icons.search, color: navy),
-              label: 'Search',
+          ),
+          child: NavigationBar(
+            backgroundColor: path == '/' ? plum : canvas,
+            indicatorColor: path == '/' ? accent : wash,
+            labelTextStyle: WidgetStatePropertyAll(
+              TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: path == '/' ? canvas : plum,
+              ),
             ),
-            NavigationDestination(
-              icon: Icon(Icons.add_box, color: navy),
-              label: 'Post',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.favorite_border),
-              selectedIcon: Icon(Icons.favorite, color: navy),
-              label: 'Saved',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              selectedIcon: Icon(Icons.person, color: navy),
-              label: 'Account',
-            ),
-          ],
+            selectedIndex: paths.contains(path) ? paths.indexOf(path) : 0,
+            onDestinationSelected: (i) => context.go(paths[i]),
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(Icons.home_outlined),
+                selectedIcon: Icon(Icons.home, color: plum),
+                label: 'Home',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.search),
+                selectedIcon: Icon(Icons.search, color: plum),
+                label: 'Explore',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.add_box_outlined),
+                selectedIcon: Icon(Icons.add_box, color: plum),
+                label: 'Post',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.favorite_border),
+                selectedIcon: Icon(Icons.favorite, color: plum),
+                label: 'Saved',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.person_outline),
+                selectedIcon: Icon(Icons.person, color: plum),
+                label: 'Account',
+              ),
+            ],
+          ),
         ),
       ],
     ),
   );
 }
 
-void openLogin(BuildContext context) {
+void openLogin(BuildContext context, {bool register = false}) {
   final current = GoRouterState.of(context).uri.toString();
-  context.push('/login?next=${Uri.encodeQueryComponent(current)}');
+  context.push(
+    '/login?next=${Uri.encodeQueryComponent(current)}${register ? '&mode=register' : ''}',
+  );
 }
 
 class RequireAccount extends ConsumerWidget {
@@ -402,8 +484,9 @@ class RequireAccount extends ConsumerWidget {
 }
 
 class Login extends ConsumerStatefulWidget {
-  const Login({super.key, this.next});
+  const Login({super.key, this.next, this.register = false});
   final String? next;
+  final bool register;
   @override
   ConsumerState<Login> createState() => _LoginState();
 }
@@ -413,7 +496,8 @@ class _LoginState extends ConsumerState<Login> {
   final email = TextEditingController(),
       password = TextEditingController(),
       name = TextEditingController();
-  bool register = false, busy = false;
+  late bool register = widget.register;
+  bool busy = false;
   String? error;
   @override
   void dispose() {
@@ -437,18 +521,7 @@ class _LoginState extends ConsumerState<Login> {
             password.text,
             register ? name.text.trim() : null,
           );
-      final next = widget.next;
-      if (mounted) {
-        if (context.canPop()) {
-          context.pop();
-        } else {
-          context.go(
-            next != null && next.startsWith('/') && !next.startsWith('//')
-                ? next
-                : '/profile',
-          );
-        }
-      }
+      if (mounted) finish();
     } catch (e) {
       final message = errorMessage(e);
       if (mounted) {
@@ -469,127 +542,259 @@ class _LoginState extends ConsumerState<Login> {
     }
   }
 
+  /// Returns to where sign-in was requested, or to the profile page.
+  void finish() {
+    final next = widget.next;
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go(
+        next != null && next.startsWith('/') && !next.startsWith('//')
+            ? next
+            : '/profile',
+      );
+    }
+  }
+
+  /// Leaves sign-in and keeps browsing as a guest.
+  void skip() => context.canPop() ? context.pop() : context.go('/');
+
+  Future<void> withGoogle(String clientId) async {
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await ref.read(sessionProvider.notifier).loginWithGoogle(clientId);
+      if (mounted) finish();
+    } on GoogleSignInException catch (e) {
+      if (mounted && e.code != GoogleSignInExceptionCode.canceled) {
+        setState(
+          () => error = 'Google sign-in didn’t complete. Please try again or use your email.',
+        );
+      }
+    } catch (e) {
+      if (mounted) setState(() => error = errorMessage(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   bool hidden = true;
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(register ? 'Create account' : 'Sign in')),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-        children: [
-          Form(
-            key: form,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 14,
-              children: [
-                SegmentedButton<bool>(
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(value: false, label: Text('Sign in')),
-                    ButtonSegment(value: true, label: Text('Create account')),
-                  ],
-                  selected: {register},
-                  onSelectionChanged: busy
-                      ? null
-                      : (value) => setState(() {
-                          register = value.first;
-                          error = null;
-                        }),
-                ),
-                Text(
-                  register ? 'Create your account' : 'Welcome back',
-                  style: Theme.of(context).textTheme.headlineSmall
-                      ?.copyWith(fontWeight: FontWeight.w700, color: ink),
-                ),
-                Text(
-                  register ? 'It’s free and takes less than a minute.' : 'Sign in to manage saved properties, enquiries and listings.',
-                  style: const TextStyle(color: muted),
-                ),
-                if (register)
-                  TextFormField(
-                    controller: name,
-                    textInputAction: TextInputAction.next,
-                    autofillHints: const [AutofillHints.name],
-                    decoration: const InputDecoration(labelText: 'Full name'),
-                    validator: (v) => v == null || v.trim().length < 2
-                        ? 'Enter your name'
-                        : null,
-                  ),
-                TextFormField(
-                  controller: email,
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.next,
-                  autofillHints: const [AutofillHints.email],
-                  decoration: const InputDecoration(labelText: 'Email'),
-                  validator: (v) =>
-                      v == null ||
-                          !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-                              .hasMatch(v.trim())
-                      ? 'Enter a valid email address'
-                      : null,
-                ),
-                TextFormField(
-                  controller: password,
-                  obscureText: hidden,
-                  textInputAction: TextInputAction.done,
-                  onFieldSubmitted: (_) => busy ? null : submit(),
-                  autofillHints: [
-                    register
-                        ? AutofillHints.newPassword
-                        : AutofillHints.password,
-                  ],
-                  decoration: InputDecoration(
-                    labelText: 'Password',
-                    helperText: register ? 'At least 10 characters' : null,
-                    suffixIcon: IconButton(
-                      tooltip: hidden ? 'Show password' : 'Hide password',
-                      onPressed: () => setState(() => hidden = !hidden),
-                      icon: Icon(
-                        hidden
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
-                      ),
-                    ),
-                  ),
-                  validator: (v) => v == null || v.length < 10
-                      ? 'Use at least 10 characters'
-                      : null,
-                ),
-                if (error != null)
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xfffdecea),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      error!,
-                      style: const TextStyle(color: Color(0xff8c1d16)),
-                    ),
-                  ),
-                FilledButton(
-                  onPressed: busy ? null : submit,
-                  child: Text(
-                    busy
-                        ? 'Please wait…'
-                        : register
-                        ? 'Create account'
-                        : 'Sign in',
-                  ),
-                ),
-                const Text(
-                  'By continuing you agree to Nivara’s terms and privacy policy.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: muted, fontSize: 12),
-                ),
-              ],
-            ),
+  Widget build(BuildContext context) {
+    final config = ref.watch(configProvider).value ?? const {};
+    final googleId = config['googleClientId'] as String?;
+    final canReset = config['passwordReset'] == true;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(register ? 'Create account' : 'Sign in'),
+        actions: [
+          TextButton(
+            onPressed: busy ? null : skip,
+            child: const Text('Skip for now'),
           ),
         ],
       ),
-    ),
-  );
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: SizedBox(
+                height: 196,
+                child: ImageBackdrop(
+                  asset: interiorArtwork,
+                  child: Align(
+                    alignment: Alignment.bottomLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: EditorialTitle(
+                        register ? 'Make yourself\n' : 'Welcome\n',
+                        emphasis: register ? 'at home.' : 'back.',
+                        light: true,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Form(
+              key: form,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 14,
+                children: [
+                  SegmentedButton<bool>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('Sign in')),
+                      ButtonSegment(value: true, label: Text('Create account')),
+                    ],
+                    selected: {register},
+                    onSelectionChanged: busy
+                        ? null
+                        : (value) => setState(() {
+                            register = value.first;
+                            error = null;
+                          }),
+                  ),
+                  Text(
+                    register ? 'It’s free and takes less than a minute.' : 'Sign in to manage saved properties, enquiries and listings.',
+                    style: const TextStyle(color: muted),
+                  ),
+                  if (googleId != null && googleId.isNotEmpty) ...[
+                    OutlinedButton.icon(
+                      onPressed: busy ? null : () => withGoogle(googleId),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
+                        foregroundColor: ink,
+                        side: const BorderSide(color: line),
+                      ),
+                      icon: Image.asset(
+                        'assets/google-g.png',
+                        width: 18,
+                        height: 18,
+                      ),
+                      label: const Text('Continue with Google'),
+                    ),
+                    const Row(
+                      spacing: 10,
+                      children: [
+                        Expanded(child: Divider()),
+                        Text(
+                          'or use your email',
+                          style: TextStyle(color: muted, fontSize: 13),
+                        ),
+                        Expanded(child: Divider()),
+                      ],
+                    ),
+                  ],
+                  if (register)
+                    TextFormField(
+                      controller: name,
+                      textInputAction: TextInputAction.next,
+                      autofillHints: const [AutofillHints.name],
+                      decoration: const InputDecoration(labelText: 'Full name'),
+                      validator: (v) => v == null || v.trim().length < 2
+                          ? 'Enter your name'
+                          : null,
+                    ),
+                  TextFormField(
+                    controller: email,
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    autofillHints: const [AutofillHints.email],
+                    decoration: const InputDecoration(labelText: 'Email'),
+                    validator: (v) =>
+                        v == null ||
+                            !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                                .hasMatch(v.trim())
+                        ? 'Enter a valid email address'
+                        : null,
+                  ),
+                  TextFormField(
+                    controller: password,
+                    obscureText: hidden,
+                    textInputAction: TextInputAction.done,
+                    onFieldSubmitted: (_) => busy ? null : submit(),
+                    autofillHints: [
+                      register
+                          ? AutofillHints.newPassword
+                          : AutofillHints.password,
+                    ],
+                    decoration: InputDecoration(
+                      labelText: 'Password',
+                      helperText: register ? 'At least 10 characters' : null,
+                      suffixIcon: IconButton(
+                        tooltip: hidden ? 'Show password' : 'Hide password',
+                        onPressed: () => setState(() => hidden = !hidden),
+                        icon: Icon(
+                          hidden
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
+                        ),
+                      ),
+                    ),
+                    validator: (v) => v == null || v.length < 10
+                        ? 'Use at least 10 characters'
+                        : null,
+                  ),
+                  if (!register && canReset)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        // The reset link arrives by email and opens on the website.
+                        onPressed: () => launchUrl(
+                          Uri.parse('$apiBase/forgot-password'),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                        child: const Text('Forgot password?'),
+                      ),
+                    ),
+                  if (error != null)
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xfffdecea),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        error!,
+                        style: const TextStyle(color: Color(0xff8c1d16)),
+                      ),
+                    ),
+                  FilledButton(
+                    onPressed: busy ? null : submit,
+                    child: Text(
+                      busy
+                          ? 'Please wait…'
+                          : register
+                          ? 'Create account'
+                          : 'Sign in',
+                    ),
+                  ),
+                  Text.rich(
+                    TextSpan(
+                      text: 'By continuing you agree to Nivara’s ',
+                      children: [
+                        TextSpan(
+                          text: 'terms',
+                          style: const TextStyle(
+                            decoration: TextDecoration.underline,
+                          ),
+                          recognizer: TapGestureRecognizer()
+                            ..onTap = () => context.push('/info/terms'),
+                        ),
+                        const TextSpan(text: ' and '),
+                        TextSpan(
+                          text: 'privacy policy',
+                          style: const TextStyle(
+                            decoration: TextDecoration.underline,
+                          ),
+                          recognizer: TapGestureRecognizer()
+                            ..onTap = () => context.push('/info/privacy'),
+                        ),
+                        const TextSpan(text: '.'),
+                      ],
+                    ),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: muted, fontSize: 12),
+                  ),
+                  TextButton(
+                    onPressed: busy ? null : skip,
+                    child: const Text('Continue as guest'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class Retry extends StatelessWidget {

@@ -123,8 +123,35 @@ async function main(){
  await api("admin/users/"+buyer.id,"PATCH",staff,{suspended:false});
  const fresh=await request("/api/auth/sign-in/email","POST",undefined,{email:"buyer-"+stamp+"@example.test",password});
  assert.ok(fresh.token);
+ // Optional sign-in features and the shared help pages.
+ const {body:config}=await api("config");
+ assert.equal(config.data.passwordReset,true);
+ assert.equal((await api("info/support")).body.data.title,"Help and support");
+ assert.ok((await api("info/privacy")).body.data.sections.length>=5);
+ await api("info/unknown","GET",undefined,undefined,404);
+ assert.equal((await api("profile","GET",fresh.token)).body.data.hasPassword,true);
+
+ // Password reset: the emailed token sets a new password, signs out other sessions and is single-use.
+ const buyerEmail="buyer-"+stamp+"@example.test", newPassword=randomBytes(20).toString("hex");
+ const resetStarted=new Date();
+ await request("/api/auth/request-password-reset","POST",undefined,{email:buyerEmail,redirectTo:base+"/reset-password"});
+ await request("/api/auth/request-password-reset","POST",undefined,{email:"nobody-"+stamp+"@example.test",redirectTo:base+"/reset-password"});
+ const issued=await db.verification.findFirst({where:{identifier:{startsWith:"reset-password:"},value:buyer.id,createdAt:{gte:resetStarted}},orderBy:{createdAt:"desc"}});
+ assert.ok(issued,"A reset token was issued for the existing account");
+ const resetToken=issued.identifier.slice("reset-password:".length);
+ await request("/api/auth/reset-password","POST",undefined,{newPassword,token:"not-a-real-token"},400);
+ await request("/api/auth/reset-password","POST",undefined,{newPassword,token:resetToken});
+ await request("/api/auth/reset-password","POST",undefined,{newPassword,token:resetToken},400);
+ await api("profile","GET",fresh.token,undefined,401);
+ await request("/api/auth/sign-in/email","POST",undefined,{email:buyerEmail,password},401);
+ const renewed=await request("/api/auth/sign-in/email","POST",undefined,{email:buyerEmail,password:newPassword});
+ assert.ok(renewed.token);
+ fresh.token=renewed.token;
+
+ await api("profile","DELETE",fresh.token,{},422);
+ await api("profile","DELETE",fresh.token,{confirm:"DELETE"},422);
  await api("profile","DELETE",fresh.token,{password:"invalid-password"},403);
- await api("profile","DELETE",fresh.token,{password});
+ await api("profile","DELETE",fresh.token,{password:newPassword});
  await api("profile","GET",fresh.token,undefined,401);
  assert.equal(await db.contactEvent.count({where:{actorId:buyer.id}}),0);
  await api("listings/"+id,"DELETE",owner.token);

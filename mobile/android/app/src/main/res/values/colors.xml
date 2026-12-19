@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Nivara plum, the same colour as the in-app splash (lib/design.dart). -->
+    <color name="ic_launcher_background">#251A34</color>
+    <color name="splash_background">#251A34</color>
+</resources>

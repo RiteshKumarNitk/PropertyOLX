@@ -5,7 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'api.dart';
-import 'main.dart';
+import 'design.dart';
+import 'main.dart' show Retry;
 import 'market.dart';
 
 const stepNames = [
@@ -463,6 +464,28 @@ class _WizardFormState extends ConsumerState<_WizardForm> {
         ];
       case 6:
         return [
+          if (photos.isNotEmpty)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: SizedBox(
+                height: 182,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    MarketImage(photos.first),
+                    const Positioned(
+                      top: 9,
+                      left: 9,
+                      child: Tag(
+                        'Cover photo',
+                        color: plum,
+                        background: accent,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           OutlinedButton.icon(
             onPressed: busy ? null : upload,
             icon: const Icon(Icons.add_a_photo),
@@ -549,10 +572,31 @@ class _WizardFormState extends ConsumerState<_WizardForm> {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(16),
     children: [
-      Text('Step ${step + 1} of ${stepNames.length}'),
-      LinearProgressIndicator(value: (step + 1) / stepNames.length),
+      Text(
+        'Step ${step + 1} of ${stepNames.length}',
+        style: const TextStyle(color: demoTone, fontWeight: FontWeight.w700),
+      ),
+      const SizedBox(height: 6),
+      Semantics(
+        label: 'Step ${step + 1} of ${stepNames.length}',
+        child: Row(
+          spacing: 4,
+          children: [
+            for (var i = 0; i < stepNames.length; i++)
+              Expanded(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: i <= step ? demoTone : line,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: const SizedBox(height: 5),
+                ),
+              ),
+          ],
+        ),
+      ),
       const SizedBox(height: 12),
-      Text(stepNames[step], style: Theme.of(context).textTheme.headlineSmall),
+      EditorialTitle(stepNames[step]),
       const SizedBox(height: 12),
       Form(
         key: form,

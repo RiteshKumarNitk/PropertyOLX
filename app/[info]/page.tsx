@@ -1,20 +1,25 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { db } from "@/lib/db";
-const pages={
- about:{title:"About Nivara",body:"Nivara is a marketplace for residential and commercial property. Search by locality and budget, compare listings and contact advertisers directly. Owners, brokers and builders can submit listings for review from the same account."},
- contact:{title:"Contact and support",body:"For a particular property, use the enquiry or report options on its listing page. For help using Nivara, see the marketplace support details below."},
- privacy:{title:"Privacy policy",body:"Nivara uses account information to provide sign-in, saved listings and enquiry features. We share enquiry details with the listing advertiser. Direct contact access is recorded when a signed-in user requests it. You can delete your account from your profile."},
- terms:{title:"Terms and conditions",body:"Advertisers are responsible for the accuracy of their listing and their authority to advertise it. Review the property and independently verify the details before entering an agreement. Nivara may remove listings that violate platform rules."},
-};
+import { infoKey, infoPage, infoPages } from "@/lib/legal";
+import { shortDate } from "@/lib/presentation";
+
+const links = [["about", "About"], ["contact", "Help and support"], ["privacy", "Privacy policy"], ["terms", "Terms and conditions"]] as const;
+
 export async function generateMetadata({params}:{params:Promise<{info:string}>}){
- const key=(await params).info as keyof typeof pages;
- return Object.hasOwn(pages,key)?{title:pages[key].title,alternates:{canonical:"/"+key}}:{};
+ const key=infoKey((await params).info);
+ return key&&key===(await params).info?{title:infoPages[key].title,description:infoPages[key].summary,alternates:{canonical:"/"+key}}:{};
 }
 export default async function Info({params}:{params:Promise<{info:string}>}){
- const key=(await params).info as keyof typeof pages;
- if(!Object.hasOwn(pages,key))notFound();
+ const raw=(await params).info, key=infoKey(raw);
+ if(!key||key!==raw)notFound();
  const settings=Object.fromEntries((await db.appSetting.findMany()).map(s=>[s.key,s.value]));
- return <article className="container page"><div className="form-wrap stack"><h1>{pages[key].title}</h1><p className="prose-copy">{settings[key]||pages[key].body}</p>
- {key==="contact"&&<div className="panel stack">{settings.support&&<p>{settings.support}</p>}{settings.email&&<a className="text-link" href={"mailto:"+settings.email}>{settings.email}</a>}{settings.phone&&<a className="text-link" href={"tel:"+settings.phone}>{settings.phone}</a>}{!settings.support&&!settings.email&&!settings.phone&&<Link className="text-link" href="/explore">Find a listing to contact its advertiser</Link>}</div>}</div></article>;
+ const page=infoPage(key,settings);
+ return <div className="container page info-layout">
+  <nav className="info-nav" aria-label="Help and policies">{links.map(([href,label])=><Link key={href} href={"/"+href} aria-current={href===key?"page":undefined}>{label}</Link>)}</nav>
+  <article className="info-article">
+   <header><h1>{page.title}</h1><p className="muted">{page.summary}</p><p className="small-print muted">Last updated {shortDate(new Date(page.updated))}</p></header>
+   {page.sections.map(s=><section key={s.heading}><h2>{s.heading}</h2>{s.body.map((p,i)=><p key={i} className="prose-copy">{p}</p>)}</section>)}
+   {key==="contact"&&<section className="panel stack"><h2>Contact the Nivara team</h2>{settings.support&&<p>{settings.support}</p>}{settings.email&&<a className="text-link" href={"mailto:"+settings.email}>{settings.email}</a>}{settings.phone&&<a className="text-link" href={"tel:"+settings.phone}>{settings.phone}</a>}{!settings.support&&!settings.email&&!settings.phone&&<p className="muted">For a particular property, open the listing and use Send enquiry or Report. <Link className="text-link" href="/explore">Browse listings</Link></p>}</section>}
+  </article></div>;
 }

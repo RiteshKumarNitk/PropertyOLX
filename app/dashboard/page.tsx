@@ -46,7 +46,7 @@ export default async function Dashboard({searchParams}:{searchParams:Promise<{ta
    <Link href="/saved"><strong>{saved}</strong><span>Saved properties</span></Link>
  </div>
  <nav className="tabs" aria-label="Account sections">{Object.entries(tabs).map(([id,name])=><Link aria-current={tab===id?"page":undefined} key={id} href={"/dashboard?tab="+id}>{name}{badge[id]?<span className="count">{badge[id]}</span>:null}</Link>)}<Link href="/saved">Saved</Link></nav>
- {tab==="profile"&&<ProfileForm name={user.name} email={user.email} profile={await db.userProfile.findUnique({where:{userId:user.id}})}/>}
+ {tab==="profile"&&<ProfileForm name={user.name} email={user.email} profile={await db.userProfile.findUnique({where:{userId:user.id}})} hasPassword={(await db.account.count({where:{userId:user.id,providerId:"credential"}}))>0}/>}
  {tab==="listings"&&<><nav className="filter-tabs" aria-label="Listing status"><Link href="/dashboard?tab=listings" aria-current={!status?"page":undefined}>All <span>{owned}</span></Link>{statuses.filter(s=>count(s)>0||s===status).map(s=><Link aria-current={status===s?"page":undefined} key={s} href={"/dashboard?tab=listings&status="+s}>{statusLabel(s)} <span>{count(s)}</span></Link>)}</nav>
  <Listings userId={user.id} status={status} page={page}/></>}
  {tab==="enquiries"&&<Leads userId={user.id} page={page}/>}

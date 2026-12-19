@@ -45,11 +45,14 @@ void main() {
     );
   });
 
-  test('builds default to the live website and send its origin for sign-in', () {
-    expect(apiBase, liveSite);
-    expect(requestOrigin, liveSite);
-    expect(configurationProblem, isNull);
-    expect(isLocalHost('10.0.2.2'), isTrue);
-    expect(isLocalHost('api.nivara.in'), isFalse);
-  });
+  test(
+    'builds default to the live website and send its origin for sign-in',
+    () {
+      expect(apiBase, liveSite);
+      expect(requestOrigin, liveSite);
+      expect(configurationProblem, isNull);
+      expect(isLocalHost('10.0.2.2'), isTrue);
+      expect(isLocalHost('api.nivara.in'), isFalse);
+    },
+  );
 }

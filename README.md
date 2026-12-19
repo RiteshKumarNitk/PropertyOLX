@@ -3,6 +3,10 @@
 Nivara is an original marketplace for residential and commercial properties. The responsive storefront, admin console and Flutter app share a Next.js REST API and one PostgreSQL database. Development data depicts fictional Jaipur listings in Jagatpura, Mansarovar, Vaishali Nagar, Malviya Nagar and Ajmer Road.
 
 ## Run locally
+ss
+### Restart the local demo
+
+From the project root, run `npm run demo:setup` and `npm run demo:db` in one terminal. Keep it open. In a second terminal, run `npm run demo:migrate`, `npm run demo:seed` and `npm run demo:dev`. Open the local URL printed by Next.js. The demo uses its own local database and persists under the ignored .pg-dev directory. Run `npm run demo:credentials` to display the local demo sign-in details.
 
 Requirements are Node.js 24 LTS with npm, PostgreSQL or a Neon development branch, and Flutter stable for the mobile client.
 
@@ -14,9 +18,19 @@ Requirements are Node.js 24 LTS with npm, PostgreSQL or a Neon development branc
 
 Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET to enable uploads. Each upload is server-authorized, decoded and resized before reaching Cloudinary. The largest accepted photo is 4 MiB. The web wizard compresses larger supported files before transmission. The development seed uses local photography and requires no storage configuration.
 
+### Optional sign-in features
+
+These switch on automatically when their settings exist (in Vercel → Project → Settings → Environment Variables) and stay hidden until then. The app reads them from `GET /api/v1/config`, so it needs no rebuild.
+
+- **Forgot password:** set `RESEND_API_KEY` and `EMAIL_FROM` (for example `Nivara <no-reply@your-domain>`; verify the domain in Resend). Reset links expire after one hour, can be used once and sign the user out on other devices. Locally and in the demo, the link is printed in the server log instead of being emailed.
+- **Continue with Google:** in Google Cloud Console create an OAuth client of type *Web application*, with the authorised redirect URI `https://<your-domain>/api/auth/callback/google`. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. For the Android app, also create an OAuth client of type *Android* with package `in.nivara.nivara` and the SHA-1 of the signing certificate (`keytool -list -v -keystore <keystore>`; for Play App Signing use the SHA-1 shown in Play Console). The app uses the web client ID, which it receives from the server.
+- **Property links open in the app:** set `ANDROID_CERT_SHA256` to the SHA-256 fingerprint of the app signing certificate (comma-separate several). It is published at `/.well-known/assetlinks.json`.
+
+Help, privacy and terms text lives in `lib/legal.ts` and is shared by the website and the app. Have the privacy policy and terms reviewed by a legal adviser before launch. An administrator can replace a page's text from Admin → Settings.
+
 ## Flutter
 
-Run `flutter pub get` from mobile. The app uses the live website (https://property99.vercel.app) by default, so `flutter run` and release builds need no extra flags. To work against a local server on an Android emulator use `flutter run --dart-define=API_BASE_URL=http://10.0.2.2:3000` (3300 for the local demo). If the client reaches the server through a different host alias, set AUTH_ORIGIN to the exact BETTER_AUTH_URL origin. Use the platform installation and signing workflows for release builds. Native Flutter uses a signed Better Auth bearer session and stores it in secure storage.
+Run `flutter pub get` from mobile. Regenerate the launcher icon, launch screen and Play Store icon with `node scripts/build-app-icons.mjs`. The app uses the live website (https://property99.vercel.app) by default, so `flutter run` and release builds need no extra flags. To work against a local server on an Android emulator use `flutter run --dart-define=API_BASE_URL=http://10.0.2.2:3000` (3300 for the local demo). If the client reaches the server through a different host alias, set AUTH_ORIGIN to the exact BETTER_AUTH_URL origin. Use the platform installation and signing workflows for release builds. Native Flutter uses a signed Better Auth bearer session and stores it in secure storage.
 
 For push, register the Android and iOS app IDs with Firebase, enable iOS Push Notifications and Remote Notifications in Xcode, and upload an APNs key to Firebase for iOS. Set FIREBASE_SERVICE_ACCOUNT_JSON on the server. Provide build defines ENABLE_FCM=true, FIREBASE_API_KEY, FIREBASE_APP_ID, FIREBASE_SENDER_ID and FIREBASE_PROJECT_ID for the respective app. In-app notifications are available independently.
 

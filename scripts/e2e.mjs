@@ -113,6 +113,27 @@ try {
     await c.waitForURL(/\/login\?next=/);
   });
 
+  await step("Visitor: sign-in offers guest browsing and password reset", c, async () => {
+    await c.goto(site + "/login");
+    await c.getByRole("link", { name: "Browse without signing in" }).waitFor();
+    await c.getByRole("link", { name: "Forgot password?" }).click();
+    await c.waitForURL(/\/forgot-password$/);
+    await c.getByLabel("Email").fill("nobody-" + stamp + "@example.test");
+    await c.getByRole("button", { name: "Send reset link" }).click();
+    await c.getByRole("heading", { name: "Check your email" }).waitFor();
+    await c.goto(site + "/reset-password?error=INVALID_TOKEN");
+    await c.getByText("This reset link is invalid or has expired").waitFor();
+    expect(await c.getByRole("link", { name: "Request a new link" }).isVisible(), "Expired links offer a new one");
+  });
+
+  await step("Visitor: help, privacy and terms pages show their sections", c, async () => {
+    for (const [path, heading] of [["/contact", "Posting a property"], ["/privacy", "Your rights"], ["/terms", "Listings"], ["/about", "What you can do"]]) {
+      await c.goto(site + path);
+      await c.getByRole("heading", { level: 2, name: heading }).waitFor();
+    }
+    expect(await c.locator(".info-nav a[aria-current=page]").innerText() === "About", "The current page is marked in the side navigation");
+  });
+
   await step("Customer: create an account", c, async () => {
     await c.goto(site + "/login?next=/property/palm-court-demo");
     await c.getByRole("tab", { name: "Create account" }).click();
@@ -225,16 +246,6 @@ try {
     expect(page.status() === 404, "pending listing page returned " + page.status());
   });
 
-  await step("Owner: sees the new enquiry and updates the lead status", o, async () => {
-    await o.goto(site + "/dashboard?tab=enquiries");
-    const lead = o.locator(".lead-record", { hasText: enquiryPhone }).first();
-    await lead.waitFor();
-    await lead.getByLabel("Lead status").selectOption("CONTACTED");
-    await o.waitForTimeout(800);
-    await o.reload();
-    expect(await o.locator(".lead-record", { hasText: enquiryPhone }).first().getByLabel("Lead status").inputValue() === "CONTACTED", "status not persisted");
-  });
-
   // ---------- Admin ----------
   const adminCtx = await newContext(1440);
   const a = await adminCtx.newPage();
@@ -261,6 +272,31 @@ try {
     expect(live.status() === 200, "approved listing not public: " + live.status());
   });
 
+  const postedTitle = "E2E Test 2 BHK " + stamp;
+  const postedEnquiryPhone = "97" + enquiryPhone.slice(2);
+  await step("Customer: finds the newly approved listing and sends an enquiry", c, async () => {
+    await c.goto(site + "/explore?" + new URLSearchParams({ q: postedTitle }));
+    await c.getByRole("link", { name: postedTitle, exact: true }).first().click();
+    await c.waitForURL(url => url.pathname === "/property/" + listingSlug);
+    await c.getByLabel("Your name").fill("E2E Customer");
+    await c.getByLabel("Mobile number").fill(postedEnquiryPhone);
+    await c.getByRole("button", { name: "Send enquiry" }).click();
+    await c.getByText("Enquiry sent").first().waitFor({ timeout: 15000 });
+    await c.goto(site + "/dashboard?tab=sent");
+    await c.getByText(postedTitle, { exact: true }).first().waitFor();
+  });
+
+  await step("Owner: receives the enquiry for the newly approved listing", o, async () => {
+    await o.goto(site + "/dashboard?tab=enquiries");
+    const lead = o.locator(".lead-record", { hasText: postedEnquiryPhone }).filter({ hasText: postedTitle });
+    await lead.waitFor();
+    const saved = o.waitForResponse(response => response.request().method() === "PATCH" && response.url().includes("/api/v1/enquiries/"));
+    await lead.getByLabel("Lead status").selectOption("CONTACTED");
+    expect((await saved).ok(), "lead status update failed");
+    await o.reload();
+    expect(await lead.getByLabel("Lead status").inputValue() === "CONTACTED", "status not persisted");
+  });
+
   await step("Admin: dashboard, users, enquiries and CSV export", a, async () => {
     await a.goto(site + "/admin");
     await a.getByRole("heading", { name: "Review queue" }).waitFor();
@@ -285,7 +321,7 @@ try {
   await adminCtx.close();
 
   // ---------- Responsive ----------
-  const pages = ["/", "/explore?city=Jaipur&purpose=BUY", "/explore?purpose=RENT", "/property/serene-residences-demo", "/property/ajmer-road-logistics-warehouse-demo", "/login", "/compare"];
+  const pages = ["/", "/explore?city=Jaipur&purpose=BUY", "/explore?purpose=RENT", "/property/serene-residences-demo", "/property/ajmer-road-logistics-warehouse-demo", "/login", "/compare", "/privacy", "/contact", "/forgot-password"];
   const privatePages = ["/dashboard", "/dashboard?tab=enquiries", "/post", "/saved"];
   for (const width of widths) {
     const ctx = await newContext(width);

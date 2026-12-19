@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _definedApiBase = String.fromEnvironment('API_BASE_URL');
 
@@ -56,6 +58,22 @@ final mastersProvider = FutureProvider(
   (ref) async =>
       Map<String, dynamic>.from(await ref.watch(apiProvider).get('masters')),
 );
+
+/// Optional sign-in features switched on by the server (GET /api/v1/config):
+/// `googleClientId` (null when Google sign-in is off) and `passwordReset`.
+final configProvider = FutureProvider<Map<String, dynamic>>((ref) async {
+  try {
+    return Map<String, dynamic>.from(
+      await ref.watch(apiProvider).get('config'),
+    );
+  } catch (_) {
+    return const {};
+  }
+});
+
+/// The app version shown on the profile page; keep in step with pubspec.yaml.
+const appVersion = '1.0.0';
+
 final settingsProvider = FutureProvider(
   (ref) async =>
       Map<String, dynamic>.from(await ref.watch(apiProvider).get('settings')),
@@ -228,7 +246,74 @@ class MarketApi {
     return (response.data as Map)['data'];
   }
 
-  Future<dynamic> get(String path) => call(path, 'GET');
+  /// Public data (search results, listings, reference data and help pages) is kept on the
+  /// device so the app can still show the last results when there is no connection.
+  static const _cachedPaths = [
+    'properties',
+    'masters',
+    'settings',
+    'banners',
+    'info/',
+    'config',
+  ];
+  static const _cacheLimit = 40;
+  DateTime? _offlineNoticeAt;
+
+  Future<dynamic> get(String path) async {
+    final cacheable = _cachedPaths.any(path.startsWith);
+    try {
+      final data = await call(path, 'GET');
+      if (cacheable) unawaited(_remember(path, data));
+      return data;
+    } on DioException catch (e) {
+      final offline =
+          e.type == DioExceptionType.connectionError ||
+          e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout;
+      if (!offline || !cacheable) rethrow;
+      final saved = await _recall(path);
+      if (saved == null) rethrow;
+      final now = DateTime.now();
+      if (_offlineNoticeAt == null ||
+          now.difference(_offlineNoticeAt!) > const Duration(minutes: 1)) {
+        _offlineNoticeAt = now;
+        messengerKey.currentState?.showSnackBar(
+          const SnackBar(
+            content: Text(
+              'You’re offline. Showing the last results saved on this phone.',
+            ),
+          ),
+        );
+      }
+      return saved;
+    }
+  }
+
+  Future<void> _remember(String path, dynamic data) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final index = (prefs.getStringList('cache:index') ?? [])
+        ..remove(path)
+        ..add(path);
+      while (index.length > _cacheLimit) {
+        await prefs.remove('cache:${index.removeAt(0)}');
+      }
+      await prefs.setString('cache:$path', jsonEncode(data));
+      await prefs.setStringList('cache:index', index);
+    } catch (_) {}
+  }
+
+  Future<dynamic> _recall(String path) async {
+    try {
+      final raw = (await SharedPreferences.getInstance()).getString(
+        'cache:$path',
+      );
+      return raw == null ? null : jsonDecode(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<bool> restore() async {
     token = await storage.read(key: 'session');
     if (token == null) return false;
@@ -254,7 +339,35 @@ class MarketApi {
         'name': ?name,
       },
     );
-    final value = response.headers.value('set-auth-token');
+    await _adopt(response.headers.value('set-auth-token'));
+  }
+
+  bool _googleReady = false;
+
+  /// Signs in with the Google account picker. [clientId] is the server's OAuth web client ID,
+  /// so Google issues an ID token that the Nivara server accepts.
+  Future<void> authenticateWithGoogle(String clientId) async {
+    final google = GoogleSignIn.instance;
+    if (!_googleReady) {
+      await google.initialize(serverClientId: clientId);
+      _googleReady = true;
+    }
+    final account = await google.authenticate();
+    final idToken = account.authentication.idToken;
+    if (idToken == null) {
+      throw Exception('Google did not return a sign-in token.');
+    }
+    final response = await dio.post(
+      '/api/auth/sign-in/social',
+      data: {
+        'provider': 'google',
+        'idToken': {'token': idToken},
+      },
+    );
+    await _adopt(response.headers.value('set-auth-token'));
+  }
+
+  Future<void> _adopt(String? value) async {
     if (value == null || value.isEmpty) {
       throw Exception('The server did not return a native session.');
     }
@@ -300,6 +413,11 @@ class MarketApi {
         await FirebaseMessaging.instance.unregister();
       } catch (_) {}
     }
+    if (_googleReady) {
+      try {
+        await GoogleSignIn.instance.signOut();
+      } catch (_) {}
+    }
     try {
       await dio.post('/api/auth/sign-out', data: <String, dynamic>{});
     } catch (_) {
@@ -342,9 +460,19 @@ class Session extends AsyncNotifier<bool> {
     state = const AsyncData(false);
   }
 
-  Future<void> delete(String password) async {
+  Future<void> loginWithGoogle(String clientId) async {
+    await ref.read(apiProvider).authenticateWithGoogle(clientId);
+    state = const AsyncData(true);
+  }
+
+  /// Accounts with a password confirm with it; Google-only accounts send the word DELETE.
+  Future<void> delete({String? password}) async {
     final api = ref.read(apiProvider);
-    await api.call('profile', 'DELETE', {'password': password});
+    await api.call(
+      'profile',
+      'DELETE',
+      password == null ? {'confirm': 'DELETE'} : {'password': password},
+    );
     await api.clear();
     state = const AsyncData(false);
   }

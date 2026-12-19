@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'api.dart';
+import 'design.dart';
 import 'main.dart';
 
 final feed = FutureProvider.family<dynamic, String>(
@@ -32,6 +34,28 @@ Future<void> runAction(
           .showSnackBar(SnackBar(content: Text(errorMessage(e))));
     }
   }
+}
+
+/// A list with pull-to-refresh that also works when its content is shorter than the screen.
+class RefreshList extends StatelessWidget {
+  const RefreshList({
+    super.key,
+    required this.onRefresh,
+    this.padding,
+    required this.children,
+  });
+  final Future<void> Function() onRefresh;
+  final EdgeInsetsGeometry? padding;
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => RefreshIndicator(
+    onRefresh: onRefresh,
+    child: ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: padding,
+      children: children,
+    ),
+  );
 }
 
 class MarketImage extends StatelessWidget {
@@ -61,8 +85,8 @@ class Tag extends StatelessWidget {
   const Tag(
     this.text, {
     super.key,
-    this.color = navy,
-    this.background = const Color(0xffe8f1f9),
+    this.color = plum,
+    this.background = const Color(0xffeee7f1),
   });
   final String text;
   final Color color, background;
@@ -326,7 +350,7 @@ class PropertyTile extends ConsumerWidget {
                     style: TextButton.styleFrom(
                       foregroundColor: comparing
                           ? const Color(0xff1d7048)
-                          : const Color(0xff1f5b8c),
+                          : const Color(0xff674783),
                       visualDensity: VisualDensity.compact,
                     ),
                   ),
@@ -354,7 +378,7 @@ class CompareBar extends ConsumerWidget {
         padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
         child: Row(
           children: [
-            const Icon(Icons.view_column_outlined, color: navy),
+            const Icon(Icons.view_column_outlined, color: plum),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -710,6 +734,9 @@ class _HomeState extends ConsumerState<Home> {
   final query = TextEditingController();
   Timer? debounce;
   String suggestions = '';
+  Map<String, String> get searchScope => purpose == 'COMMERCIAL'
+      ? {'segment': 'COMMERCIAL'}
+      : {'purpose': purpose};
   @override
   void dispose() {
     query.dispose();
@@ -722,7 +749,7 @@ class _HomeState extends ConsumerState<Home> {
       Uri(
         path: '/explore',
         queryParameters: {
-          'purpose': purpose,
+          if (!extra.containsKey('purpose')) ...searchScope,
           'city': ?city,
           if (query.text.trim().isNotEmpty) 'q': query.text.trim(),
           ...extra,
@@ -736,6 +763,14 @@ class _HomeState extends ConsumerState<Home> {
     final master = ref.watch(mastersProvider);
     final user = ref.watch(sessionProvider).value ?? false;
     final view = user ? ref.watch(feed('views')).value : null;
+    final featuredPath =
+        'properties?featured=true&size=3${city == null ? '' : '&city=${Uri.encodeQueryComponent(city!)}'}';
+    final spotlight = ref
+        .watch(feed(featuredPath))
+        .maybeWhen(
+          data: (value) => rows(value['items']).firstOrNull,
+          orElse: () => null,
+        );
     return RefreshIndicator(
       onRefresh: () async {
         ref.invalidate(mastersProvider);
@@ -766,61 +801,67 @@ class _HomeState extends ConsumerState<Home> {
                   Container(
                     padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
                     decoration: BoxDecoration(
-                      color: navy,
-                      borderRadius: BorderRadius.circular(8),
+                      color: plum,
+                      borderRadius: BorderRadius.circular(22),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       spacing: 12,
                       children: [
-                        const Text(
-                          'JAIPUR, RAJASTHAN',
-                          style: TextStyle(
-                            color: Color(0xffd8e4ee),
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1,
-                          ),
+                        Row(
+                          spacing: 5,
+                          children: [
+                            const Icon(
+                              Icons.location_on_outlined,
+                              size: 16,
+                              color: accent,
+                            ),
+                            Flexible(
+                              child: Text(
+                                selected ?? 'Jaipur',
+                                style: const TextStyle(
+                                  color: canvas,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        Text(
-                          'Find a home you’ll love in ${selected ?? 'Jaipur'}.',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 25,
-                            height: 1.15,
-                            fontWeight: FontWeight.w700,
-                          ),
+                        const EditorialTitle(
+                          'Find your\n',
+                          emphasis: 'next home.',
+                          light: true,
                         ),
                         Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(8),
+                            color: canvas,
+                            borderRadius: BorderRadius.circular(13),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             spacing: 10,
                             children: [
-                              Row(
+                              Wrap(
+                                spacing: 6,
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
                                   for (final (value, label) in [
                                     ('BUY', 'Buy'),
                                     ('RENT', 'Rent'),
+                                    ('COMMERCIAL', 'Commercial'),
                                   ])
-                                    Padding(
-                                      padding: const EdgeInsets.only(right: 6),
-                                      child: ChoiceChip(
-                                        showCheckmark: false,
-                                        label: Text(label),
-                                        selected: purpose == value,
-                                        onSelected: (_) =>
-                                            setState(() => purpose = value),
-                                      ),
+                                    ChoiceChip(
+                                      showCheckmark: false,
+                                      label: Text(label),
+                                      selected: purpose == value,
+                                      selectedColor: accent,
+                                      onSelected: (_) =>
+                                          setState(() => purpose = value),
                                     ),
-                                  const Spacer(),
                                   TextButton(
                                     onPressed: () => context.go('/post'),
-                                    child: const Text('Sell / Rent out · Free'),
+                                    child: const Text('Post property'),
                                   ),
                                 ],
                               ),
@@ -861,7 +902,7 @@ class _HomeState extends ConsumerState<Home> {
                                               explore({'city': ?selected}),
                                           icon: const Icon(
                                             Icons.search,
-                                            color: navy,
+                                            color: plum,
                                           ),
                                         ),
                                       ),
@@ -891,7 +932,7 @@ class _HomeState extends ConsumerState<Home> {
                                           path: 'properties',
                                           queryParameters: {
                                             'q': suggestions,
-                                            'purpose': purpose,
+                                            ...searchScope,
                                             'city': ?selected,
                                             'size': '4',
                                           },
@@ -948,6 +989,8 @@ class _HomeState extends ConsumerState<Home> {
                             ],
                           ),
                         ),
+                        if (spotlight != null)
+                          _FeaturedCover(property: spotlight),
                       ],
                     ),
                   ),
@@ -981,12 +1024,12 @@ class _HomeState extends ConsumerState<Home> {
                                   Container(
                                     padding: const EdgeInsets.all(7),
                                     decoration: BoxDecoration(
-                                      color: const Color(0xffeef4f9),
+                                      color: const Color(0xffeee7f1),
                                       borderRadius: BorderRadius.circular(6),
                                     ),
                                     child: Icon(
                                       categoryIcons[c['name']],
-                                      color: navy,
+                                      color: plum,
                                       size: 20,
                                     ),
                                   ),
@@ -1033,11 +1076,7 @@ class _HomeState extends ConsumerState<Home> {
               );
             },
           ),
-          _HomeFeed(
-            title: 'Featured properties',
-            path:
-                'properties?featured=true&size=3${city == null ? '' : '&city=${Uri.encodeQueryComponent(city!)}'}',
-          ),
+          _HomeFeed(title: 'Featured properties', path: featuredPath),
           const SizedBox(height: 17),
           const Text('Buy within your budget', style: sectionTitle),
           Wrap(
@@ -1130,6 +1169,92 @@ const categoryIcons = <String, IconData>{
   'Studio Apartment': Icons.bed_outlined,
 };
 
+class _FeaturedCover extends StatelessWidget {
+  const _FeaturedCover({required this.property});
+  final RowData property;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(16),
+    child: Material(
+      child: InkWell(
+        onTap: () => context.push(propertyRoute(property)),
+        child: AspectRatio(
+          aspectRatio: 1.27,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              MarketImage(
+                pictures(property).firstOrNull ?? '/photos/house.jpg',
+              ),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.transparent, Color(0xe6251a34)],
+                    stops: [.42, 1],
+                  ),
+                ),
+              ),
+              const Positioned(left: 10, top: 10, child: featuredTag),
+              if (property['demo'] == true)
+                const Positioned(right: 10, top: 10, child: demoTag),
+              Positioned(
+                left: 12,
+                right: 12,
+                bottom: 12,
+                child: Row(
+                  spacing: 10,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            place(property),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: canvas, fontSize: 12),
+                          ),
+                          Text(
+                            '${property['title'] ?? 'Property'}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: canvas,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 19,
+                            ),
+                          ),
+                          Text(
+                            money(property['price']),
+                            maxLines: 1,
+                            style: const TextStyle(
+                              color: accent,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const CircleAvatar(
+                      backgroundColor: accent,
+                      foregroundColor: plum,
+                      child: Icon(Icons.arrow_forward),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 class _HomeFeed extends ConsumerWidget {
   const _HomeFeed({required this.title, required this.path});
   final String title, path;
@@ -1194,6 +1319,16 @@ class _ExploreState extends ConsumerState<Explore> {
     return Column(
       children: [
         Padding(
+          padding: const EdgeInsets.fromLTRB(16, 9, 16, 4),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: EditorialTitle(
+              'Explore ',
+              emphasis: filters['city'] ?? 'properties',
+            ),
+          ),
+        ),
+        Padding(
           padding: const EdgeInsets.all(12),
           child: Row(
             children: [
@@ -1202,7 +1337,8 @@ class _ExploreState extends ConsumerState<Explore> {
                   controller: query,
                   decoration: const InputDecoration(
                     prefixIcon: Icon(Icons.search),
-                    labelText: 'Search properties',
+                    labelText: 'Search locality or project',
+                    fillColor: wash,
                   ),
                   onChanged: (value) {
                     debounce?.cancel();
@@ -1258,10 +1394,20 @@ class _ExploreState extends ConsumerState<Explore> {
                 data: (data) {
                   final items = rows(data['items']);
                   final total = data['total'] as int;
-                  return ListView(
+                  return RefreshList(
+                    onRefresh: () => ref.refresh(feed(encoded).future),
                     padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                     children: [
-                      Text('$total properties'),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text(
+                          '$total properties',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: muted,
+                          ),
+                        ),
+                      ),
                       if (items.isEmpty)
                         const Padding(
                           padding: EdgeInsets.all(18),
@@ -1420,10 +1566,30 @@ class PropertyCollection extends ConsumerWidget {
           message: errorMessage(e),
           retry: () => ref.invalidate(feed(path)),
         ),
-        data: (data) => ListView(
+        data: (data) => RefreshList(
+          onRefresh: () => ref.refresh(feed(path).future),
           padding: const EdgeInsets.all(14),
           children: [
-            Text(title, style: Theme.of(context).textTheme.headlineSmall),
+            if (path == 'favourites') ...[
+              const PlumPanel(
+                child: EditorialTitle(
+                  'Your ',
+                  emphasis: 'shortlist.',
+                  light: true,
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Text(
+                  '${rows(data).length} saved properties',
+                  style: const TextStyle(
+                    color: muted,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ] else
+              EditorialTitle(title),
             if (rows(data).isEmpty)
               const Padding(
                 padding: EdgeInsets.all(12),
@@ -1603,12 +1769,13 @@ class _DetailState extends ConsumerState<_Detail> {
     return Column(
       children: [
         Expanded(
-          child: ListView(
+          child: RefreshList(
+            onRefresh: () => ref.refresh(feed(path).future),
             padding: EdgeInsets.zero,
             children: [
               if (pics.isNotEmpty)
                 AspectRatio(
-                  aspectRatio: 4 / 3,
+                  aspectRatio: 1.15,
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
@@ -1631,7 +1798,7 @@ class _DetailState extends ConsumerState<_Detail> {
                         ),
                       ),
                       Positioned(
-                        left: 12,
+                        right: 12,
                         bottom: 12,
                         child: Container(
                           padding: const EdgeInsets.symmetric(
@@ -1639,8 +1806,8 @@ class _DetailState extends ConsumerState<_Detail> {
                             vertical: 5,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(6),
+                            color: const Color(0xeb251a34),
+                            borderRadius: BorderRadius.circular(20),
                           ),
                           child: Row(
                             spacing: 5,
@@ -1648,12 +1815,14 @@ class _DetailState extends ConsumerState<_Detail> {
                               const Icon(
                                 Icons.photo_library_outlined,
                                 size: 15,
+                                color: canvas,
                               ),
                               Text(
                                 '${photo + 1} / ${pics.length}',
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w600,
                                   fontSize: 13,
+                                  color: canvas,
                                 ),
                               ),
                             ],
@@ -1690,15 +1859,7 @@ class _DetailState extends ConsumerState<_Detail> {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    Text(
-                      '${p['title']}',
-                      style: const TextStyle(
-                        fontSize: 21,
-                        fontWeight: FontWeight.w700,
-                        color: ink,
-                        height: 1.2,
-                      ),
-                    ),
+                    EditorialTitle('${p['title']}'),
                     const SizedBox(height: 4),
                     Row(
                       spacing: 4,
@@ -1776,15 +1937,28 @@ class _DetailState extends ConsumerState<_Detail> {
                           ),
                         ),
                         IconButton.outlined(
-                          tooltip: 'Copy link',
+                          tooltip: 'Share',
                           onPressed: () async {
-                            await Clipboard.setData(
-                              ClipboardData(text: photoUrl(propertyRoute(p))),
-                            );
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Link copied.')),
+                            // Links to the website; on phones with the app installed they open here.
+                            final link = photoUrl(propertyRoute(p));
+                            try {
+                              await SharePlus.instance.share(
+                                ShareParams(
+                                  text:
+                                      '${p['title'] ?? 'Property on Nivara'}\n$link',
+                                  subject:
+                                      '${p['title'] ?? 'Property'} on Nivara',
+                                ),
                               );
+                            } catch (_) {
+                              await Clipboard.setData(
+                                ClipboardData(text: link),
+                              );
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Link copied.')),
+                                );
+                              }
                             }
                           },
                           icon: const Icon(Icons.share_outlined, size: 19),
@@ -1895,8 +2069,8 @@ class _DetailState extends ConsumerState<_Detail> {
                             spacing: 10,
                             children: [
                               const CircleAvatar(
-                                backgroundColor: Color(0xffeef4f9),
-                                child: Icon(Icons.person_outline, color: navy),
+                                backgroundColor: Color(0xffeee7f1),
+                                child: Icon(Icons.person_outline, color: plum),
                               ),
                               Expanded(
                                 child: Column(
@@ -2164,39 +2338,183 @@ class Profile extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text('Your account', style: Theme.of(context).textTheme.headlineSmall),
-        if (!signed)
-          FilledButton(
-            onPressed: () => openLogin(context),
-            child: const Text('Sign in'),
+        PlumPanel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 13,
+            children: [
+              const EditorialTitle('Your ', emphasis: 'profile.', light: true),
+              if (signed)
+                const _ProfileSummary()
+              else ...[
+                const Text(
+                  'You’re browsing as a guest. Sign in to save properties, send enquiries, get updates on your listings and post a property free.',
+                  style: TextStyle(color: canvas, height: 1.4),
+                ),
+                Row(
+                  spacing: 10,
+                  children: [
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => openLogin(context),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: accent,
+                          foregroundColor: plum,
+                        ),
+                        child: const Text('Sign in'),
+                      ),
+                    ),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => openLogin(context, register: true),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: canvas,
+                          side: const BorderSide(color: canvas),
+                        ),
+                        child: const Text('Create account'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
           ),
+        ),
         if (signed) ...[
-          const _ProfileSummary(),
-          for (final entry in {
-            'My properties': '/listings',
-            'Enquiries': '/enquiries',
-            'Notifications': '/notifications',
-            'Settings': '/settings',
-          }.entries)
-            ListTile(
-              title: Text(entry.key),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => context.push(entry.value),
-            ),
-        ],
-        for (final entry in {
-          'Help and support': 'support',
-          'Privacy policy': 'privacy',
-          'Terms and conditions': 'terms',
-        }.entries)
-          ListTile(
-            title: Text(entry.key),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => context.push('/info/${entry.value}'),
+          const Padding(
+            padding: EdgeInsets.only(top: 18, bottom: 5),
+            child: Text('Your activity', style: sectionTitle),
           ),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                _AccountLink(
+                  Icons.apartment_outlined,
+                  'My properties',
+                  'Drafts and published listings',
+                  () => context.push('/listings'),
+                ),
+                const Divider(height: 1),
+                _AccountLink(
+                  Icons.mail_outline,
+                  'Enquiries',
+                  'See received and sent leads',
+                  () => context.push('/enquiries'),
+                ),
+                const Divider(height: 1),
+                _AccountLink(
+                  Icons.favorite_border,
+                  'Saved properties',
+                  'Your shortlist',
+                  () => context.go('/saved'),
+                ),
+                const Divider(height: 1),
+                _AccountLink(
+                  Icons.notifications_outlined,
+                  'Notifications',
+                  'Updates on your activity',
+                  () => context.push('/notifications'),
+                ),
+              ],
+            ),
+          ),
+        ],
+        Padding(
+          padding: const EdgeInsets.only(top: 14, bottom: 5),
+          child: Text(
+            signed ? 'Account' : 'Help and information',
+            style: sectionTitle,
+          ),
+        ),
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              if (signed) ...[
+                _AccountLink(
+                  Icons.tune,
+                  'Settings',
+                  'Profile and preferences',
+                  () => context.push('/settings'),
+                ),
+                const Divider(height: 1),
+              ],
+              _AccountLink(
+                Icons.help_outline,
+                'Help and support',
+                'FAQs and how to contact us',
+                () => context.push('/info/support'),
+              ),
+              const Divider(height: 1),
+              _AccountLink(
+                Icons.info_outline,
+                'About Nivara',
+                null,
+                () => context.push('/info/about'),
+              ),
+              const Divider(height: 1),
+              _AccountLink(
+                Icons.privacy_tip_outlined,
+                'Privacy policy',
+                null,
+                () => context.push('/info/privacy'),
+              ),
+              const Divider(height: 1),
+              _AccountLink(
+                Icons.description_outlined,
+                'Terms and conditions',
+                null,
+                () => context.push('/info/terms'),
+              ),
+              const Divider(height: 1),
+              _AccountLink(
+                Icons.open_in_new,
+                'Visit the website',
+                Uri.parse(liveSite).host,
+                () => launchUrl(
+                  Uri.parse(apiBase),
+                  mode: LaunchMode.externalApplication,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 18),
+          child: Text(
+            'Nivara for Android · version $appVersion',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: muted, fontSize: 12),
+          ),
+        ),
       ],
     );
   }
+}
+
+class _AccountLink extends StatelessWidget {
+  const _AccountLink(this.icon, this.title, this.description, this.onTap);
+  final IconData icon;
+  final String title;
+  final String? description;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: Container(
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: wash,
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: Icon(icon, size: 19, color: plum),
+    ),
+    title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+    subtitle: description == null ? null : Text(description!),
+    trailing: const Icon(Icons.chevron_right),
+    onTap: onTap,
+  );
 }
 
 class _ProfileSummary extends ConsumerWidget {
@@ -2210,11 +2528,56 @@ class _ProfileSummary extends ConsumerWidget {
           message: errorMessage(e),
           retry: () => ref.invalidate(feed('profile')),
         ),
-        data: (v) => ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(v['name']),
-          subtitle: Text(v['email']),
-        ),
+        data: (v) {
+          final name = '${v['name'] ?? ''}'.trim();
+          final initials = name
+              .split(RegExp(r'\s+'))
+              .where((word) => word.isNotEmpty)
+              .take(2)
+              .map(
+                (word) => String.fromCharCode(word.runes.first).toUpperCase(),
+              )
+              .join();
+          return Row(
+            spacing: 11,
+            children: [
+              CircleAvatar(
+                backgroundColor: accent,
+                foregroundColor: plum,
+                child: initials.isEmpty
+                    ? const Icon(Icons.person_outline)
+                    : Text(
+                        initials,
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      '${v['email'] ?? ''}',
+                      style: const TextStyle(color: Color(0xffdfcee7)),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Edit profile',
+                color: accent,
+                onPressed: () => context.push('/settings'),
+                icon: const Icon(Icons.edit_outlined),
+              ),
+            ],
+          );
+        },
       );
 }
 
@@ -2226,6 +2589,7 @@ class AccountRecords extends ConsumerStatefulWidget {
 }
 
 class _AccountRecordsState extends ConsumerState<AccountRecords> {
+  bool sent = false;
   int page = 1;
   String filter = '';
   @override
@@ -2234,7 +2598,7 @@ class _AccountRecordsState extends ConsumerState<AccountRecords> {
     final path = kind == 'notifications'
         ? kind
         : Uri(
-            path: kind,
+            path: kind == 'enquiries' && sent ? 'enquiries/sent' : kind,
             queryParameters: {
               'page': '$page',
               if (kind == 'listings' && filter.isNotEmpty) 'status': filter,
@@ -2247,90 +2611,139 @@ class _AccountRecordsState extends ConsumerState<AccountRecords> {
     }[kind]!;
     return Scaffold(
       appBar: AppBar(title: Text(title)),
-      body: ref
-          .watch(feed(path))
-          .when(
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (e, s) => Retry(
-              message: errorMessage(e),
-              retry: () => ref.invalidate(feed(path)),
-            ),
-            data: (data) {
-              final source = rows(data);
-              final items = source;
-              return ListView(
-                padding: const EdgeInsets.all(14),
+      body: Column(
+        children: [
+          if (kind == 'enquiries')
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 4, 14, 6),
+              child: Column(
+                spacing: 12,
                 children: [
-                  if (kind == 'listings')
-                    DropdownButton<String>(
-                      value: filter,
-                      onChanged: (v) => setState(() {
-                        page = 1;
-                        filter = v ?? '';
-                      }),
-                      items:
-                          [
-                                '',
-                                'DRAFT',
-                                'PENDING',
-                                'APPROVED',
-                                'REJECTED',
-                                'UNPUBLISHED',
-                                'SOLD',
-                                'RENTED',
-                              ]
-                              .map(
-                                (s) => DropdownMenuItem(
-                                  value: s,
-                                  child: Text(
-                                    s.isEmpty ? 'All statuses' : readable(s),
-                                  ),
-                                ),
-                              )
-                              .toList(),
+                  const PlumPanel(
+                    child: EditorialTitle(
+                      'Your ',
+                      emphasis: 'enquiries.',
+                      light: true,
                     ),
-                  if (items.isEmpty)
-                    Text('No ${title.toLowerCase()} here yet.'),
-                  ...items.map(
-                    (r) => kind == 'listings'
-                        ? _listing(context, path, r)
-                        : kind == 'enquiries'
-                        ? _lead(context, path, r)
-                        : ListTile(
-                            title: Text(r['title']),
-                            subtitle: Text(r['body']),
-                            trailing: r['read'] == true
-                                ? null
-                                : TextButton(
-                                    onPressed: () => update(
-                                      context,
-                                      path,
-                                      'notifications/${r['id']}',
-                                      'PATCH',
-                                    ),
-                                    child: const Text('Mark read'),
-                                  ),
-                          ),
                   ),
-                  if (kind != 'notifications')
-                    Row(
+                  SegmentedButton<bool>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('Received')),
+                      ButtonSegment(value: true, label: Text('Sent')),
+                    ],
+                    selected: {sent},
+                    onSelectionChanged: (value) => setState(() {
+                      sent = value.first;
+                      page = 1;
+                    }),
+                  ),
+                ],
+              ),
+            ),
+          Expanded(
+            child: ref
+                .watch(feed(path))
+                .when(
+                  loading: () =>
+                      const Center(child: CircularProgressIndicator()),
+                  error: (e, s) => Retry(
+                    message: errorMessage(e),
+                    retry: () => ref.invalidate(feed(path)),
+                  ),
+                  data: (data) {
+                    final source = rows(data);
+                    final items = source;
+                    return RefreshList(
+                      onRefresh: () => ref.refresh(feed(path).future),
+                      padding: const EdgeInsets.all(14),
                       children: [
-                        if (page > 1)
-                          TextButton(
-                            onPressed: () => setState(() => page--),
-                            child: const Text('Previous'),
+                        if (kind != 'enquiries')
+                          PlumPanel(
+                            child: EditorialTitle(
+                              'Your ',
+                              emphasis: title.toLowerCase(),
+                              light: true,
+                            ),
                           ),
-                        if (source.length >= 30)
-                          TextButton(
-                            onPressed: () => setState(() => page++),
-                            child: const Text('Next'),
+                        const SizedBox(height: 12),
+                        if (kind == 'listings')
+                          DropdownButton<String>(
+                            value: filter,
+                            onChanged: (v) => setState(() {
+                              page = 1;
+                              filter = v ?? '';
+                            }),
+                            items:
+                                [
+                                      '',
+                                      'DRAFT',
+                                      'PENDING',
+                                      'APPROVED',
+                                      'REJECTED',
+                                      'UNPUBLISHED',
+                                      'SOLD',
+                                      'RENTED',
+                                    ]
+                                    .map(
+                                      (s) => DropdownMenuItem(
+                                        value: s,
+                                        child: Text(
+                                          s.isEmpty
+                                              ? 'All statuses'
+                                              : readable(s),
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                          ),
+                        if (items.isEmpty)
+                          Text('No ${title.toLowerCase()} here yet.'),
+                        ...items.map(
+                          (r) => kind == 'listings'
+                              ? _listing(context, path, r)
+                              : kind == 'enquiries'
+                              ? sent
+                                    ? _sentLead(context, r)
+                                    : _lead(context, path, r)
+                              : ListTile(
+                                  title: Text(r['title']),
+                                  subtitle: Text(r['body']),
+                                  trailing: r['read'] == true
+                                      ? null
+                                      : TextButton(
+                                          onPressed: () => update(
+                                            context,
+                                            path,
+                                            'notifications/${r['id']}',
+                                            'PATCH',
+                                          ),
+                                          child: const Text('Mark read'),
+                                        ),
+                                ),
+                        ),
+                        if (kind != 'notifications')
+                          Row(
+                            children: [
+                              if (page > 1)
+                                TextButton(
+                                  onPressed: () => setState(() => page--),
+                                  child: const Text('Previous'),
+                                ),
+                              if (source.length >= 30)
+                                TextButton(
+                                  onPressed: () => setState(() => page++),
+                                  child: const Text('Next'),
+                                ),
+                            ],
                           ),
                       ],
-                    ),
-                ],
-              );
-            },
+                    );
+                  },
+                ),
           ),
+        ],
+      ),
     );
   }
 
@@ -2344,6 +2757,28 @@ class _AccountRecordsState extends ConsumerState<AccountRecords> {
     await ref.read(apiProvider).call(path, method, data);
     ref.invalidate(feed(cache));
   });
+
+  Widget _sentLead(BuildContext context, RowData lead) {
+    final property = lead['property'] as RowData?;
+    final slug = property?['slug'] as String?;
+    final isPublic =
+        property?['status'] == 'APPROVED' && property?['deletedAt'] == null;
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.outgoing_mail),
+        title: Text(property?['title'] as String? ?? 'Property'),
+        subtitle: Text(
+          '${capitalised(lead['status'])}\n${lead['message'] ?? ''}',
+        ),
+        isThreeLine: true,
+        trailing: isPublic ? const Icon(Icons.chevron_right) : null,
+        onTap: isPublic && slug != null
+            ? () => context.push('/property/${Uri.encodeComponent(slug)}')
+            : null,
+      ),
+    );
+  }
+
   Widget _listing(BuildContext context, String cache, RowData r) {
     final id = r['id'];
     final status = r['status'];
@@ -2579,16 +3014,31 @@ class _SettingsState extends ConsumerState<_SettingsForm> {
             TextButton(
               onPressed: () async {
                 password = '';
+                // Google-only accounts have no password, so they type DELETE instead.
+                final hasPassword = widget.profile['hasPassword'] != false;
                 final value = await showDialog<String>(
                   context: context,
                   builder: (context) => AlertDialog(
                     title: const Text('Permanently delete your account?'),
-                    content: TextField(
-                      obscureText: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Confirm password',
-                      ),
-                      onChanged: (v) => password = v,
+                    content: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 12,
+                      children: [
+                        const Text(
+                          'Your profile, listings and saved properties will be removed. This can’t be undone.',
+                        ),
+                        TextField(
+                          obscureText: hasPassword,
+                          autocorrect: false,
+                          decoration: InputDecoration(
+                            labelText: hasPassword
+                                ? 'Confirm password'
+                                : 'Type DELETE to confirm',
+                          ),
+                          onChanged: (v) => password = v,
+                        ),
+                      ],
                     ),
                     actions: [
                       TextButton(
@@ -2603,8 +3053,16 @@ class _SettingsState extends ConsumerState<_SettingsForm> {
                   ),
                 );
                 if (value == null || value.isEmpty || !context.mounted) return;
+                if (!hasPassword && value.trim() != 'DELETE') {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Type DELETE to confirm.')),
+                  );
+                  return;
+                }
                 await runAction(context, () async {
-                  await ref.read(sessionProvider.notifier).delete(value);
+                  await ref
+                      .read(sessionProvider.notifier)
+                      .delete(password: hasPassword ? value : null);
                   ref.invalidate(feed);
                   if (context.mounted) context.go('/profile');
                 });
@@ -2618,60 +3076,125 @@ class _SettingsState extends ConsumerState<_SettingsForm> {
   );
 }
 
+/// Help, about, privacy and terms pages, loaded from the website (GET /api/v1/info/:key)
+/// so the app and the site always show the same text.
 class Info extends ConsumerWidget {
   const Info({super.key, required this.item});
   final String item;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final path = 'info/$item';
     final title =
         {
           'support': 'Help and support',
+          'about': 'About Nivara',
           'privacy': 'Privacy policy',
           'terms': 'Terms and conditions',
         }[item] ??
         'Information';
+    final settings = ref.watch(settingsProvider).value ?? const {};
+    String? setting(String key) =>
+        settings[key] is String && (settings[key] as String).trim().isNotEmpty
+        ? (settings[key] as String).trim()
+        : null;
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       body: ref
-          .watch(settingsProvider)
+          .watch(feed(path))
           .when(
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (e, s) => Retry(
-              message: errorMessage(e),
-              retry: () => ref.invalidate(settingsProvider),
-            ),
-            data: (settings) => ListView(
+            // Without a connection (or before the website offers this page) show a short built-in version.
+            error: (e, s) => RefreshList(
+              onRefresh: () => ref.refresh(feed(path).future),
               padding: const EdgeInsets.all(18),
               children: [
-                if (settings[item] is String &&
-                    (settings[item] as String).isNotEmpty)
-                  Text(settings[item])
-                else if (item == 'support')
-                  const Text(
-                    'For property-related questions, send an enquiry from the listing page. Use Report on a listing to flag a problem.',
-                  )
-                else
+                Text(
+                  setting(item == 'support' ? 'contact' : item) ??
+                      const {
+                        'support': 'For a question about a property, open the listing and use Send enquiry. Use Report on a listing to flag a problem.',
+                        'about': 'Nivara is a property marketplace for Jaipur: homes, rentals, plots and commercial space. Every listing is reviewed before it is published.',
+                        'privacy': 'Nivara uses your account details to provide sign-in, saved properties, enquiries and notifications. Advertisers receive the details you include in an enquiry. You can delete your account in Settings at any time.',
+                        'terms': 'Advertisers are responsible for the accuracy of their listings and their right to advertise them. Visit the property and verify documents before paying any money.',
+                      }[item] ??
+                      '',
+                  style: const TextStyle(height: 1.45),
+                ),
+                TextButton(
+                  onPressed: () => ref.invalidate(feed(path)),
+                  child: const Text('Load the full page'),
+                ),
+              ],
+            ),
+            data: (page) => RefreshList(
+              onRefresh: () => ref.refresh(feed(path).future),
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
+              children: [
+                Text(
+                  page['summary'] ?? '',
+                  style: const TextStyle(color: muted, height: 1.4),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Last updated ${shortDate(page['updated'])}',
+                  style: const TextStyle(color: muted, fontSize: 12),
+                ),
+                for (final section in rows(page['sections'] ?? [])) ...[
+                  const SizedBox(height: 20),
                   Text(
-                    item == 'privacy'
-                        ? 'Nivara stores account details, saved listings and browsing history to provide marketplace features. Advertisers receive enquiry details when you contact them. You can delete your account in Settings.'
-                        : 'Advertisers are responsible for the accuracy and authority of their listings. Verify property details independently before entering any agreement.',
-                  ),
-                if (item == 'support') ...[
-                  if (settings['email'] is String &&
-                      (settings['email'] as String).isNotEmpty)
-                    TextButton(
-                      onPressed: () => launchUrl(
-                        Uri(scheme: 'mailto', path: settings['email']),
-                      ),
-                      child: Text(settings['email']),
+                    section['heading'] ?? '',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: ink,
                     ),
-                  if (settings['phone'] is String &&
-                      (settings['phone'] as String).isNotEmpty)
-                    TextButton(
-                      onPressed: () => launchUrl(
-                        Uri(scheme: 'tel', path: settings['phone']),
+                  ),
+                  for (final paragraph in (section['body'] as List? ?? []))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        '$paragraph',
+                        style: const TextStyle(height: 1.45),
                       ),
-                      child: Text(settings['phone']),
+                    ),
+                ],
+                if (item == 'support') ...[
+                  const SizedBox(height: 22),
+                  const Text(
+                    'Contact the Nivara team',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: ink,
+                    ),
+                  ),
+                  if (setting('support') != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(setting('support')!),
+                    ),
+                  if (setting('email') != null)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.mail_outline),
+                      title: Text(setting('email')!),
+                      onTap: () => launchUrl(
+                        Uri(scheme: 'mailto', path: setting('email')),
+                      ),
+                    ),
+                  if (setting('phone') != null)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.call_outlined),
+                      title: Text(setting('phone')!),
+                      onTap: () =>
+                          launchUrl(Uri(scheme: 'tel', path: setting('phone'))),
+                    ),
+                  if (setting('email') == null && setting('phone') == null)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 8),
+                      child: Text(
+                        'For a particular property, open the listing and use Send enquiry or Report.',
+                      ),
                     ),
                 ],
               ],

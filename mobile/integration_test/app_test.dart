@@ -66,21 +66,23 @@ void main() {
     await pumpUntil(
       tester,
       find.byWidgetPredicate(
-        (w) => w is NavigationBar || (w is Text && w.data == 'Explore Nivara'),
+        (w) => w is NavigationBar || (w is Text && w.data == 'Explore properties'),
       ),
     );
-    if (find.text('Explore Nivara').evaluate().isNotEmpty) {
-      await tester.tap(find.text('Explore Nivara'));
+    if (find.text('Explore properties').evaluate().isNotEmpty) {
+      await tester.tap(find.text('Explore properties'));
     }
     await pumpUntil(tester, find.text('Browse by property type'));
     await scrollUntilFound(tester, find.byType(PropertyTile));
 
     // Sign in through the real Better Auth endpoint (bearer session on Android).
     await tapNav(tester, 'Account');
-    await pumpUntil(tester, find.text('Your account'));
+    // Shown to guests and signed-in users alike.
+    await pumpUntil(tester, find.text('Help and support'));
     if (find.text('My properties').evaluate().isEmpty) {
       await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
-      await pumpUntil(tester, find.text('Welcome back'));
+      await pumpUntil(tester, find.widgetWithText(TextFormField, 'Email'));
+      expect(find.text('Skip for now'), findsOneWidget);
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Email'),
         email,
@@ -105,7 +107,7 @@ void main() {
     }
 
     // Search results and the detail screen.
-    await tapNav(tester, 'Search');
+    await tapNav(tester, 'Explore');
     await scrollUntilFound(tester, find.byType(PropertyTile));
     await tester.ensureVisible(find.byType(PropertyTile).first);
     await tester.pump(const Duration(milliseconds: 300));
@@ -132,7 +134,8 @@ void main() {
 
     // Saved list requires the session; it must load without asking to sign in.
     await tapNav(tester, 'Saved');
-    await pumpUntil(tester, find.text('Saved properties'));
+    await pumpUntil(tester, find.byType(PropertyCollection));
+    await tester.pump(const Duration(seconds: 2));
     expect(find.text('Sign in to continue'), findsNothing);
 
     // Sign out from Settings.

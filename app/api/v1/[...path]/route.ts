@@ -7,6 +7,8 @@ import { changeListing, listingBody, ownerInclude, phone, saveListing, transitio
 import { banner, changeMaster, masters, setting, stats } from "@/lib/admin";
 import { localMediaDir, localMediaName, notify, uploadImage } from "@/lib/services";
 import { Prisma, Status } from "@/generated/prisma/client";
+import { authFeatures } from "@/lib/features";
+import { infoKey, infoPage } from "@/lib/legal";
 
 export const runtime = "nodejs";
 const leadStatus = z.enum(["NEW","CONTACTED","INTERESTED","CLOSED"]);
@@ -38,6 +40,12 @@ async function dispatch(request: Request, context: { params: Promise<{path:strin
       return new Response(new Uint8Array(file), { headers: { "Content-Type": "image/webp", "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" } });
     }
     if (get && group === "settings" && path.length === 1) return ok(Object.fromEntries((await db.appSetting.findMany()).map(x=>[x.key,x.value])));
+    if (get && group === "config" && path.length === 1) return ok(authFeatures());
+    if (get && group === "info" && path.length === 2) {
+      const key = infoKey(path[1]);
+      if (!key) throw new HttpError(404,"Page not found");
+      return ok(infoPage(key, Object.fromEntries((await db.appSetting.findMany()).map(x=>[x.key,x.value]))));
+    }
     const actor = await currentUser(request.headers);
     if (!actor) throw new HttpError(401,"Sign in to continue");
     const userId = actor.id;
@@ -97,7 +105,8 @@ async function dispatch(request: Request, context: { params: Promise<{path:strin
     if (group === "profile" && path.length === 1) {
       if (get) {
         const { id,name,email,role } = actor;
-        return ok({id,name,email,role,profile:await db.userProfile.findUnique({where:{userId}})});
+        const [profile, password] = await Promise.all([db.userProfile.findUnique({where:{userId}}), db.account.count({where:{userId,providerId:"credential"}})]);
+        return ok({id,name,email,role,profile,hasPassword:password>0});
       }
       if (method === "PATCH") {
         const { name, ...profile } = z.object({name:z.string().trim().min(2).max(100),phone:phone.nullable(),accountType:z.enum(["OWNER","BROKER","BUILDER"])}).parse(await json(request));
@@ -105,11 +114,15 @@ async function dispatch(request: Request, context: { params: Promise<{path:strin
         return ok(true);
       }
       if (method === "DELETE") {
-        const { password } = z.object({password:z.string().min(1).max(128)}).parse(await json(request));
-        const { auth } = await import("@/lib/auth");
+        // Accounts with a password confirm with it; Google-only accounts type DELETE instead.
+        const body = z.object({password:z.string().min(1).max(128).optional(),confirm:z.literal("DELETE").optional()}).parse(await json(request));
         await limit("delete:"+userId,5,3_600_000);
-        try { await auth.api.verifyPassword({headers:request.headers,body:{password}}); }
-        catch { throw new HttpError(403,"Password verification failed"); }
+        if (await db.account.count({where:{userId,providerId:"credential"}})) {
+          const { auth } = await import("@/lib/auth");
+          if (!body.password) throw new HttpError(422,"Enter your password to delete your account");
+          try { await auth.api.verifyPassword({headers:request.headers,body:{password:body.password}}); }
+          catch { throw new HttpError(403,"Password verification failed"); }
+        } else if (body.confirm !== "DELETE") throw new HttpError(422,"Type DELETE to confirm");
         await db.$transaction(async tx=>{
           await tx.$executeRaw`UPDATE "Enquiry" SET "userId" = NULL, "name" = 'Deleted user', "phone" = '', "message" = '', "day" = 'deleted:' || "id", "updatedAt" = now() WHERE "userId" = ${userId}`;
           await tx.contactEvent.deleteMany({where:{actorId:userId}}); await tx.user.delete({where:{id:userId}});
